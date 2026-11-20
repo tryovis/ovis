@@ -25,7 +25,8 @@
 	type ChartId = 'users' | 'timeline' | 'modules';
 	type UserMetric = 'timeOnline' | 'filterClicks';
 	type ReportItem = { label: string; value: string };
-	const USER_VISIBLE_ROW_LIMIT = 10;
+	const BAR_ROW_HEIGHT = 28;
+	const BAR_AXIS_HEIGHT = 56;
 
 	let userCanvas: HTMLCanvasElement;
 	let timelineCanvas: HTMLCanvasElement;
@@ -36,6 +37,10 @@
 	let userData: UsageByUser[] = [];
 	let timelineData: UsageTimelinePoint[] = [];
 	let moduleData: UsageByModule[] = [];
+	let displayedUsers: UsageByUser[] = [];
+	let displayedModules: UsageByModule[] = [];
+	let userTop5 = false;
+	let moduleTop5 = false;
 	let reportData: UsageReport | null = null;
 	let reportItems: ReportItem[] = [];
 	let reportExportRows: Record<string, unknown>[] = [];
@@ -164,7 +169,7 @@
 			const target = moduleTarget;
 			moduleData = await getUsageByModule(target);
 			exportedModuleTarget = target;
-			renderModuleChart();
+			await renderModuleChart();
 		} catch (error) {
 			moduleError = true;
 			console.error('Could not load module analytics:', error);
@@ -189,20 +194,20 @@
 	async function renderUserChart() {
 		if (!userCanvas) return;
 		const sorted = [...userData].sort(
-			(a, b) =>
-				metricValue(b[userMetric] ?? 0, userMetric) - metricValue(a[userMetric] ?? 0, userMetric)
+			(a, b) => (b[userMetric] ?? 0) - (a[userMetric] ?? 0)
 		);
+		displayedUsers = userTop5 ? sorted.slice(0, 5) : sorted;
 		await tick();
 		userChart?.destroy();
 		userChart = new Chart(userCanvas, {
 			type: 'bar',
 			data: {
-				labels: sorted.map((row) => row.userId),
+				labels: displayedUsers.map((row) => row.userId),
 				datasets: [
 					{
 						label: metricUnit(userMetric),
-						data: sorted.map((row) => metricValue(row[userMetric] ?? 0, userMetric)),
-						backgroundColor: sorted.map((_row, index) => colorForIndex(index))
+						data: displayedUsers.map((row) => metricValue(row[userMetric] ?? 0, userMetric)),
+						backgroundColor: displayedUsers.map((_row, index) => colorForIndex(index))
 					}
 				]
 			},
@@ -245,18 +250,21 @@
 		} as ChartConfiguration<'line'>);
 	}
 
-	function renderModuleChart() {
+	async function renderModuleChart() {
 		if (!moduleCanvas) return;
+		const sorted = [...moduleData].sort((a, b) => b.count - a.count);
+		displayedModules = moduleTop5 ? sorted.slice(0, 5) : sorted;
+		await tick();
 		moduleChart?.destroy();
 		moduleChart = new Chart(moduleCanvas, {
 			type: 'bar',
 			data: {
-				labels: moduleData.map((row) => row.module.replace(':', ' · ')),
+				labels: displayedModules.map((row) => row.module.replace(':', ' · ')),
 				datasets: [
 					{
 						label: $t('analyticsActions'),
-						data: moduleData.map((row) => row.count),
-						backgroundColor: moduleData.map((_row, index) => colorForIndex(index))
+						data: displayedModules.map((row) => row.count),
+						backgroundColor: displayedModules.map((_row, index) => colorForIndex(index))
 					}
 				]
 			},
@@ -275,6 +283,19 @@
 				y: { ticks: { autoSkip: false } }
 			}
 		};
+	}
+
+	function handleTop5Toggled(
+		event: CustomEvent<{ headlineInitialTop5: boolean }>,
+		chartId: 'users' | 'modules'
+	) {
+		if (chartId === 'users') {
+			userTop5 = event.detail.headlineInitialTop5;
+			renderUserChart();
+		} else {
+			moduleTop5 = event.detail.headlineInitialTop5;
+			renderModuleChart();
+		}
 	}
 
 	function handleMaximized(event: CustomEvent<{ headlineMaximize: boolean }>, chartId: ChartId) {
@@ -300,6 +321,8 @@
 			headlineIsChart={true}
 			headlineChartJSElement={userCanvas}
 			headlineLoading={userLoading}
+			headlineInitialTop5={userTop5}
+			on:top5Toggled={(event) => handleTop5Toggled(event, 'users')}
 			on:maximized={(event) => handleMaximized(event, 'users')}
 		/>
 		<div class="straight-line-container analytics-controls">
@@ -318,13 +341,10 @@
 				</div>
 			</div>
 		</div>
-		<div
-			class="analytics-chart analytics-user-chart"
-			class:scrollable={userData.length > USER_VISIBLE_ROW_LIMIT}
-		>
+		<div class="analytics-chart analytics-bar-chart">
 			<div
-				class="analytics-user-chart-content"
-				style:height={`${Math.max(1, userData.length / USER_VISIBLE_ROW_LIMIT) * 100}%`}
+				class="analytics-bar-chart-content"
+				style:min-height={`${displayedUsers.length * BAR_ROW_HEIGHT + BAR_AXIS_HEIGHT}px`}
 			>
 				<canvas bind:this={userCanvas} />
 			</div>
@@ -398,6 +418,8 @@
 			headlineIsChart={true}
 			headlineChartJSElement={moduleCanvas}
 			headlineLoading={moduleLoading}
+			headlineInitialTop5={moduleTop5}
+			on:top5Toggled={(event) => handleTop5Toggled(event, 'modules')}
 			on:maximized={(event) => handleMaximized(event, 'modules')}
 		/>
 		<div class="straight-line-container analytics-controls">
@@ -420,7 +442,14 @@
 				</div>
 			</div>
 		</div>
-		<div class="analytics-chart"><canvas bind:this={moduleCanvas} /></div>
+		<div class="analytics-chart analytics-bar-chart">
+			<div
+				class="analytics-bar-chart-content"
+				style:min-height={`${displayedModules.length * BAR_ROW_HEIGHT + BAR_AXIS_HEIGHT}px`}
+			>
+				<canvas bind:this={moduleCanvas} />
+			</div>
+		</div>
 		{#if moduleError || (!moduleLoading && moduleData.length === 0)}<p class="empty">
 				{$t('analyticsNoData')}
 			</p>{/if}
@@ -545,18 +574,16 @@
 		height: 100% !important;
 	}
 
-	.analytics-user-chart {
-		overflow: hidden;
-	}
-
-	.analytics-user-chart.scrollable {
+	.analytics-bar-chart {
+		flex-basis: 0;
+		overflow-x: hidden;
 		overflow-y: auto;
 	}
 
-	.analytics-user-chart-content {
+	.analytics-bar-chart-content {
 		position: relative;
 		min-width: 0;
-		min-height: 100%;
+		height: 100%;
 	}
 
 	.report-content {
