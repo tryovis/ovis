@@ -2,6 +2,7 @@
 	import UserManagementTable from './UserManagementTable.svelte';
 	import UserManagementCreateUser from './UserManagementCreateUser.svelte';
 	import { userStore } from '../../store/userStore';
+	import { t } from '../../store/languageStore';
 
 	let currentRole = '';
 
@@ -21,7 +22,7 @@
 		</div>
 	</div>
 {:else}
-	As a normal "user" you do not have permission to enter this page.
+	{$t('userManagementNoPermission')}
 {/if}
 
 <style>

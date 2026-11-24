@@ -30,7 +30,7 @@ NGINX_SSL_ENABLED=false         # true: HTTPS+HTTP, false: HTTP only
 NGINX_HTTP_PORT=80              # HTTP listen port
 NGINX_HTTPS_PORT=443            # HTTPS listen port (if SSL enabled)
 
-# Optional public origin when another reverse proxy fronts OVIS.
+# Optional public origin for an alias or another reverse proxy.
 # Do not include a path such as /demo.
 OVIS_PUBLIC_ORIGIN=https://ovis.example.org
 
@@ -97,6 +97,35 @@ GraphQL is an internal API route used by the OVIS frontend/backend integration a
 When an external reverse proxy exposes OVIS on a different port or protocol,
 set `OVIS_PUBLIC_ORIGIN` to the origin seen by the browser. The Express
 authentication service uses it for CORS independently of `NGINX_HTTP_PORT`.
+nginx also accepts its hostname for virtual-host routing and the login Referer check.
+
+### Login through a hostname and an alias
+
+Set the primary hostname and the additional full browser origin in `.env`.
+
+```dotenv
+APP_DOMAIN=server.example.org
+OVIS_PUBLIC_ORIGIN=https://ovis.example.org
+NGINX_PROXY_MODE=true
+NGINX_SSL_ENABLED=true
+```
+
+Both hostnames are accepted by nginx and the Express authentication service.
+The TLS certificate must cover both names. Login sessions are stored separately
+by the browser for each origin.
+
+Deploy the updated `compose.yaml` (or `compose-image.yaml`),
+`Setup/nginx/entrypoint.sh`, and `Setup/nginx/nginx.conf.template` together.
+Recreate Express first, then nginx so it resolves the current upstream address.
+
+```bash
+docker compose up -d --no-deps --force-recreate express-auth
+docker compose up -d --no-deps --force-recreate nginx
+```
+
+Use the same Compose files, project name, and environment file as the running
+installation. For image-based installations, include `-f compose-image.yaml`
+in both commands. The Express image must support `OVIS_PUBLIC_ORIGIN`.
 
 ## SSL Configuration
 

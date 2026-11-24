@@ -401,6 +401,7 @@ services:
       - APP_DOMAIN=${APP_DOMAIN:-localhost}
       - NGINX_PROXY_MODE=${NGINX_PROXY_MODE:-true}
       - NGINX_SSL_ENABLED=${NGINX_SSL_ENABLED:-false}
+      - OVIS_PUBLIC_ORIGIN=${OVIS_PUBLIC_ORIGIN:-}
       - NGINX_HTTP_PORT=${NGINX_HTTP_PORT:-80}
       - NGINX_HTTPS_PORT=${NGINX_HTTPS_PORT:-443}
       # Internal upstream addresses are always the same

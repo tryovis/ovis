@@ -1,8 +1,12 @@
 <script lang="ts">
+    import { get } from 'svelte/store';
+    import { t } from '../../store/languageStore';
     import { userStore } from '../../store/userStore';
     import { updateUser } from '../../graphQl/gql-userManagement';
     import { onMount } from 'svelte';
     import { iconPath } from '$lib/path-utils';
+
+    const translate = (key: string): string => get(t)(key);
 
     let currentUser = "";
     let darkMode: boolean;
@@ -34,15 +38,15 @@
     }
 </script>
 
-<label class="custom-label" for="colorPicker"><b>Theme:</b></label>
+<label class="custom-label" for="colorPicker"><b>{$t('theme')}:</b></label>
 <div class="themediv">
     <input type="radio" id="lightTheme" name="theme" on:change={() => setTheme()} checked={!darkMode} />
-    Light <img src={darkIcon} class="menuebar-icon" alt="light icon" />
+    {$t('themeLight')} <img src={darkIcon} class="menuebar-icon" alt={$t('themeLight')} />
 </div>
 
 <div class="themediv">
     <input type="radio" id="darkTheme" name="theme" on:change={() => setTheme()} checked={darkMode} />
-    Dark <img src={lightIcon} class="menuebar-icon" alt="dark icon" />
+    {$t('themeDark')} <img src={lightIcon} class="menuebar-icon" alt={$t('themeDark')} />
 </div>
 
 <style>

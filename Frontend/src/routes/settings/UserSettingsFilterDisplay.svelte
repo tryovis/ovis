@@ -1,9 +1,13 @@
 <script lang="ts">
     import { formatFilterDateRange } from '$lib/filterDateInput.js';
+    import { get } from 'svelte/store';
+    import { t } from '../../store/languageStore';
     import { userStore } from '../../store/userStore';
     import { updateUser } from '../../graphQl/gql-userManagement';
     import { onMount } from 'svelte';
     import { escapeHtml } from '$lib/escape-html';
+
+    const translate = (key: string): string => get(t)(key);
 
     let currentUser = "";
     let darkMode: boolean;
@@ -18,7 +22,7 @@
 
     function parseUserFilter(filterx) {
         if (!filterx || typeof filterx !== "object" || !filterx.children || filterx.children.length === 0) {
-            return "<span style='color: var(--muted-font-color);'>No Filters</span>";
+            return `<span style='color: var(--muted-font-color);'>${translate('noFilters')}</span>`;
         }
 
         return `
@@ -29,7 +33,7 @@
                             <div>
                                 <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap;">
                                     <div style="width: 100px; font-weight: bold; overflow: hidden; text-overflow: ellipsis;">
-                                        ${escapeHtml(orNode.children[0]?.key || "Unknown")}
+                                        ${escapeHtml(orNode.children[0]?.key || translate('unknown'))}
                                     </div>
                                     <div style="width: 20px; text-align: center;">→</div>
                                     <div style="width: 120px; overflow: hidden; text-overflow: ellipsis;">
@@ -64,7 +68,7 @@
     }
 </script>
 
-<label class="custom-label" for="colorPicker"><b>Filter:</b></label>
+<label class="custom-label" for="colorPicker"><b>{$t('filter')}:</b></label>
 <div class="themediv">
     {@html parseUserFilter(userFilters)}
 </div>

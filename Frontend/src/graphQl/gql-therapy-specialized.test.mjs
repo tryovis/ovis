@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import ts from 'typescript';
 import { compile, preprocess } from 'svelte/compiler';
+import { render } from 'svelte/server';
 
 const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const transpile = (source) =>
@@ -44,13 +45,12 @@ const bundle = await build({
 			setup(build) {
 				build.onLoad({ filter: /GenericTable\.svelte$/ }, () => ({
 					contents: `
-						import { create_ssr_component } from 'svelte/internal';
 						let captured;
 						export const readCapturedTableProps = () => captured;
-						export default create_ssr_component((_result, props) => {
+						export default function GenericTable(_payload, props) {
 							captured = props;
 							return '';
-						});
+						}
 					`,
 					loader: 'js'
 				}));
@@ -221,6 +221,7 @@ const genericTableMethods = genericTableScript.statements
 			[
 				'getActiveFilter',
 				'fetchServerPage',
+				'getExportContext',
 				'getExportTableData',
 				'prepareTableRows',
 				'stringifyArray'
@@ -263,7 +264,7 @@ for (const [type, getRows, Table, field, search] of [
 	});
 
 	test(`${type} route keeps rows, both counts and full export in the same patient and therapy scope`, async () => {
-		Table.render();
+		render(Table);
 		const props = readCapturedTableProps();
 		assert.equal(props.getTableData, getRows);
 		const originalFetch = globalThis.fetch;
@@ -297,6 +298,8 @@ for (const [type, getRows, Table, field, search] of [
 					addUserFilter: async (filter) => filter,
 					latestPageRequest: 0,
 					activePageRequest: null,
+					exportSnapshot: null,
+					structuredClone,
 					countCollection: undefined,
 					loading: false,
 					loadingComplete: true,
@@ -307,7 +310,8 @@ for (const [type, getRows, Table, field, search] of [
 				});
 				vm.runInContext(
 					transpile(
-						genericTableMethods + '\nglobalThis.harness = { fetchServerPage, getExportTableData };'
+						genericTableMethods +
+							'\nglobalThis.harness = { fetchServerPage, getExportContext, getExportTableData };'
 					),
 					context
 				);
@@ -319,6 +323,7 @@ for (const [type, getRows, Table, field, search] of [
 					sortDirection: 'desc',
 					columnFilters
 				});
+				await context.harness.getExportContext();
 				const exported = await context.harness.getExportTableData(() => {});
 				const expected = candidates.filter(
 					(row) => row.generalType === type && matchesCohort(cohort, row)

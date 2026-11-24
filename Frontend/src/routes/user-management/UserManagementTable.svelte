@@ -71,7 +71,7 @@
 		{ data: 'status', header: translate('userStatus'), render: renderStatus },
 		{ data: 'lastModifiedAt', header: translate('userLastModifiedAt') },
 		{ data: 'lastModifiedBy', header: translate('userLastModifiedBy') },
-		{ data: '_id', header: 'Delete', render: renderTrash }
+		{ data: '_id', header: translate('delete'), render: renderTrash }
 	];
 
 	const headers =
@@ -158,7 +158,7 @@
                 ${
 									filterObject
 										? parseUserFilter(filterObject)
-										: "<span style='color: var(--muted-font-color);'>No Filters</span>"
+										: `<span style='color: var(--muted-font-color);'>${translate('noFilters')}</span>`
 								}
             </div>
             <div class="user-filter-actions">
@@ -180,7 +180,7 @@
 			!filterx.children ||
 			filterx.children.length === 0
 		) {
-			return "<span style='color: var(--muted-font-color);'>No Filters</span>";
+			return `<span style='color: var(--muted-font-color);'>${translate('noFilters')}</span>`;
 		}
 
 		console.log('Parsed Filter Structure:', JSON.stringify(filterx, null, 2));
@@ -266,7 +266,7 @@
 		let pseudoButton = '';
 		let pseudoLabel = '';
 		if (data === true) {
-			pseudoLabel = 'Pseudo.';
+			pseudoLabel = translate('userPseudonymizationOn');
 			pseudoButton =
 				'<button class="pseudo-button iconRound" alt="info" data-identifier="' +
 				escapeHtml(row._id) +
@@ -276,7 +276,7 @@
 				escapeHtml(row._id) +
 				'"></button>';
 		} else {
-			pseudoLabel = 'Offen';
+			pseudoLabel = translate('userPseudonymizationOff');
 			pseudoButton =
 				'<button class="pseudo-button iconRound" alt="info" data-identifier="' +
 				escapeHtml(row._id) +
@@ -494,7 +494,7 @@
 		// Überprüfen, ob der neue Filter leer ist (keine Auswahl getroffen)
 		if (newFilterString === JSON.stringify({ operand: 'OR', children: [] })) {
 			console.warn('Kein gültiger Filter ausgewählt.');
-			showToast('Bitte wähle mindestens einen Filter aus, bevor du ihn speicherst.');
+			showToast(translate('userFilterSelectionRequired'));
 			return;
 		}
 
@@ -764,7 +764,7 @@
 <lens-data-passer bind:this={dataPasser}></lens-data-passer>
 <Headline
 	headlineExportContext={{ filterActive: false, filter: null, selection: { collection: 'users' } }}
-	headlineTitle={'Users'}
+	headlineTitle={$t('usersTitle')}
 	headlineTooltip={'TOOLTIP'}
 	headlineMaximize={null}
 	headlineShowChart={null}
@@ -779,40 +779,38 @@
 <div class="user-filter-legend">
 	<div class="icon-text-container">
 		<img src={plusIcon} alt="info" class="iconRound" style="pointer-events: none;" /><i
-			>Save Current Filter Selection</i
+			>{$t('userFilterLegendAdd')}</i
 		>
 	</div>
 	<div class="icon-text-container">
 		<img src={editIcon} alt="info" class="iconRound" style="pointer-events: none;" /><i
-			>Display and edit user filters</i
+			>{$t('userFilterLegendEdit')}</i
 		>
 	</div>
 	<div class="icon-text-container">
 		<img src={eraserIcon} alt="info" class="iconRound" style="pointer-events: none;" /><i
-			>Reset User's filters (sets user to "inactive")</i
+			>{$t('userFilterLegendReset')}</i
 		>
 	</div>
 	<div class="icon-text-container">
 		<img src={backIcon} alt="info" class="iconRound" style="pointer-events: none;" /><i
-			>Restore previous set of user filters</i
+			>{$t('userFilterLegendPrevious')}</i
 		>
 	</div>
 	<div class="icon-text-container">
 		<img src={forwardIcon} alt="info" class="iconRound" style="pointer-events: none;" /><i>
-			Restore next set of user filters</i
+			>{$t('userFilterLegendNext')}</i
 		>
 	</div>
 </div>
 
 <div class={showDeleteConfirmation ? 'confirmation-popup' : 'confirmation-popup hidden'}>
 	<div class="confirmation-content">
-		<h2>Löschen Bestätigen</h2>
-		<p>
-			Sind Sie sicher, dass Sie den Benutzer mit der ID <span>{identifierToDelete}</span> löschen möchten?
-		</p>
+		<h2>{$t('userDeleteConfirmTitle')}</h2>
+		<p>{$t('userDeleteConfirmQuestion', { id: identifierToDelete })}</p>
 		<div class="confirmation-buttons">
-			<button class="confirm" on:click={confirmDelete}>Ja</button>
-			<button class="cancel" on:click={cancelDelete}>Nein</button>
+			<button class="confirm" on:click={confirmDelete}>{$t('yes')}</button>
+			<button class="cancel" on:click={cancelDelete}>{$t('no')}</button>
 		</div>
 	</div>
 </div>
@@ -828,14 +826,14 @@
 					<th>{$t('userCreator')}</th>
 					<th class="dateColumn">{$t('userFirstLogin')}</th>
 					<th class="dateColumn">{$t('userLastLogin')}</th>
-					<th>{$t('userTimeOnline')} (i. Sec.)</th>
+					<th>{$t('userTimeOnline')} {$t('userTimeOnlineUnit')}</th>
 					<th>{$t('userFilterClicks')}</th>
 					<th>{$t('userUserFilter')}</th>
 					<th>{$t('userPseudonymization')}</th>
 					<th>{$t('userStatus')}</th>
 					<th class="dateColumn">{$t('userLastModifiedAt')}</th>
 					<th class="dateColumn">{$t('userLastModifiedBy')}</th>
-					<th>Delete</th>
+					<th>{$t('delete')}</th>
 				</tr>
 			</thead>
 		</table>

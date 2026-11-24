@@ -38,13 +38,28 @@ if [ "$NGINX_PROXY_MODE" != "true" ]; then
   exit 0
 fi
 
+# Accept the primary hostname and the additional browser-facing origin used by Express.
+NGINX_SERVER_NAMES="$APP_DOMAIN"
+public_origin=$(printf '%s' "${OVIS_PUBLIC_ORIGIN:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
+if [ -n "$public_origin" ]; then
+  public_host=$(printf '%s\n' "$public_origin" | sed -nE 's@^https?://([a-z0-9.-]+|\[[0-9a-f:.]+\])(:[0-9]+)?([/?#].*)?$@\1@p')
+  if [ -z "$public_host" ]; then
+    echo "ERROR: OVIS_PUBLIC_ORIGIN must be an HTTP(S) URL with a hostname or IP address"
+    exit 1
+  fi
+  if [ "$public_host" != "$APP_DOMAIN" ]; then
+    NGINX_SERVER_NAMES="$NGINX_SERVER_NAMES $public_host"
+  fi
+fi
+export NGINX_SERVER_NAMES
+
 if [ "${NGINX_SSL_ENABLED:-false}" = "true" ]; then
   NGINX_HTTP_CONFIG='return 301 https://$host$request_uri;'
   export NGINX_HTTP_CONFIG
   NGINX_HTTPS_SERVER=$(cat <<EOF
 server {
     listen ${NGINX_HTTPS_PORT} ssl;
-    server_name ${APP_DOMAIN};
+    server_name ${NGINX_SERVER_NAMES};
 
     ssl_certificate ${NGINX_SSL_CERT};
     ssl_certificate_key ${NGINX_SSL_KEY};
@@ -64,7 +79,8 @@ server {
     }
 
     location /express/ {
-        if (\$http_referer !~ "^https?://${APP_DOMAIN}") { return 403; }
+        valid_referers server_names;
+        if (\$invalid_referer) { return 403; }
         proxy_pass http://express-auth:5000/;
         # Leave room for the 60-second login timeout and its error response.
         proxy_read_timeout 75s;
@@ -117,7 +133,8 @@ location /keycloak/ {
 }
 
 location /express/ {
-    if (\$http_referer !~ "^https?://${APP_DOMAIN}") { return 403; }
+    valid_referers server_names;
+    if (\$invalid_referer) { return 403; }
     proxy_pass http://express-auth:5000/;
     # Leave room for the 60-second login timeout and its error response.
     proxy_read_timeout 75s;
@@ -161,7 +178,7 @@ echo "  NGINX_PROXY_MODE: ${NGINX_PROXY_MODE}"
 echo "  NGINX_SSL_ENABLED: ${NGINX_SSL_ENABLED:-false}"
 echo "  APP_DOMAIN: ${APP_DOMAIN}"
 
-if ! envsubst '${APP_DOMAIN} ${NGINX_HTTP_PORT} ${NGINX_HTTPS_PORT} ${NGINX_HTTP_CONFIG} ${NGINX_HTTPS_SERVER} ${NGINX_KEYCLOAK_UPSTREAM} ${NGINX_FRONTEND_UPSTREAM} ${NGINX_SSL_CERT} ${NGINX_SSL_KEY} ${NGINX_WORKER_PROCESSES} ${NGINX_CLIENT_MAX_BODY_SIZE}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf; then
+if ! envsubst '${NGINX_SERVER_NAMES} ${NGINX_HTTP_PORT} ${NGINX_HTTPS_PORT} ${NGINX_HTTP_CONFIG} ${NGINX_HTTPS_SERVER} ${NGINX_KEYCLOAK_UPSTREAM} ${NGINX_FRONTEND_UPSTREAM} ${NGINX_SSL_CERT} ${NGINX_SSL_KEY} ${NGINX_WORKER_PROCESSES} ${NGINX_CLIENT_MAX_BODY_SIZE}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf; then
   echo "ERROR: Failed to process nginx template"
   exit 1
 fi

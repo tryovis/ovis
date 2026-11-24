@@ -3,6 +3,7 @@
 	import { createUser } from '../../graphQl/gql-userManagement';
 	import { userStore } from '../../store/userStore';
 	import { platformConfigStore } from '../../store/platformConfigStore';
+	import { t } from '../../store/languageStore';
 	import { iconPath } from '$lib/path-utils';
 
 	const addUserIcon = iconPath('user-management.svg');
@@ -38,7 +39,7 @@
 </script>
 
 <Headline
-	headlineTitle={'Create User'}
+	headlineTitle={$t('userCreateTitle')}
 	headlineIcon={addUserIcon}
 	headlineTooltip={'TOOLTIP'}
 	headlineMaximize={null}
@@ -51,6 +52,6 @@
 	headlineD3Element={null}
 />
 
-<input bind:value={identifier} placeholder="enter user ID..." />
+<input bind:value={identifier} placeholder={$t('userCreatePlaceholder')} />
 
-<button on:click={createNewUser}>Submit</button>
+<button on:click={createNewUser}>{$t('userCreateSubmit')}</button>

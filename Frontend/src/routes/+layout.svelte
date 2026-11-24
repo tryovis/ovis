@@ -10,6 +10,7 @@
   import { CATALOGUE_CONTEXT, type CatalogueReader } from '$lib/catalogue-context';
   import { getUser, updateUser } from '../graphQl/gql-userManagement';
   import { getLastMetaData } from '../graphQl/gql-generic';
+  import { createLastDataUpdate } from '$lib/lastDataUpdate';
   import { userStore } from '../store/userStore';
   import { toastStore } from '../store/toastStore';
   import { t, locale } from "../store/languageStore";
@@ -121,8 +122,11 @@
   let currentUser: any;
   let currentUserDB: any;
   let isInitializing = true;
-  let lastUpdate: string | null = null; // State für Ausgabe
-  let lastUpdateRequestNumber = 0;
+  const lastUpdate = createLastDataUpdate({
+    isAuthenticated: () => get(authStore),
+    currentUser: () => get(userStore).currentUser,
+    getLastMetaData
+  });
   let showMobilePortraitHint = false;
   let mobileLayoutFrame: number | undefined;
   let filterTrackingStartedAt = 0;
@@ -248,7 +252,7 @@
 
       // Patient-derived catalogue is available only after authentication.
       cataloguePollingInterval = setInterval(async () => {
-        if (get(authStore)) await Promise.all([loadCatalogue(), loadLastUpdate()]);
+        if (get(authStore)) await Promise.all([loadCatalogue(), lastUpdate.refresh()]);
       }, 30000); // Poll every 30 seconds
 
       platformConfigPollingInterval = setInterval(() => {
@@ -268,8 +272,7 @@
       catalogueJSON = Promise.resolve('[]');
       lastCatalogueRevision = null;
       catalogueRequestNumber++;
-      lastUpdate = null;
-      lastUpdateRequestNumber++;
+      lastUpdate.clear();
       storeLoaded = false;
     }
     if (authValue && !isInitializing) {
@@ -277,29 +280,6 @@
       await runInitLogic();
     }
   });
-
-  async function loadLastUpdate() {
-    if (!get(authStore)) return;
-    const requestNumber = ++lastUpdateRequestNumber;
-    const requestUser = get(userStore).currentUser;
-    try {
-      const res = await getLastMetaData();
-      if (!get(authStore) || get(userStore).currentUser !== requestUser || requestNumber !== lastUpdateRequestNumber) return;
-
-      const executedAt = res?.executedAt ? new Date(res.executedAt) : null;
-      lastUpdate = executedAt && !Number.isNaN(executedAt.getTime())
-        ? executedAt.toLocaleString("de-DE", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit"
-          })
-        : null;
-    } catch (err) {
-      console.error("Fehler beim Laden von lastMetaData:", err);
-    }
-  }
 
   async function loadCatalogue() {
     const requestNumber = ++catalogueRequestNumber;
@@ -339,7 +319,7 @@
     sessionStartTime = Date.now();
 
     // Both requests require an established session, including after a fresh login.
-    await Promise.all([loadCatalogue(), loadLastUpdate()]);
+    await Promise.all([loadCatalogue(), lastUpdate.refresh()]);
 
     const storeValue = get(userStore);
     currentUser = storeValue.currentUser;
@@ -416,7 +396,7 @@ function startUpdateTimer() {
 }
 
   onDestroy(async () => {
-    lastUpdateRequestNumber++;
+    lastUpdate.clear();
     clearInterval(updateInterval);
     clearTimeout(inactivityTimer);
     if (cataloguePollingInterval) clearInterval(cataloguePollingInterval);
@@ -576,7 +556,7 @@ function startUpdateTimer() {
 <footer class="site-footer">
   <div class="footer-outer footer-bar">
     <!-- Links -->
-    <div class="footer-left">{$t("lastUpdate")}: {lastUpdate ?? '—'}</div>
+    <div class="footer-left">{$t("lastUpdate")}: {$lastUpdate ?? '—'}</div>
 
     <!-- Mitte -->
     <nav aria-label="Footer">

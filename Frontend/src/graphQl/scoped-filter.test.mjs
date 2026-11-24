@@ -55,7 +55,9 @@ const functions = parsed.statements
 	.filter(
 		(statement) =>
 			ts.isFunctionDeclaration(statement) &&
-			['getActiveFilter', 'fetchServerPage', 'getExportTableData'].includes(statement.name.text)
+			['getActiveFilter', 'fetchServerPage', 'getExportContext', 'getExportTableData'].includes(
+				statement.name.text
+			)
 	)
 	.map((statement) => statement.getText(parsed))
 	.join('\n');
@@ -70,6 +72,7 @@ test('table page, counts and full export retain scope, paging and column filters
 		columnFilters: [{ field: 'status', value: 'Durchgeführt' }]
 	};
 	const context = vm.createContext({
+		structuredClone,
 		withFixedFilter,
 		fixedFilter,
 		filterActive: true,
@@ -78,11 +81,14 @@ test('table page, counts and full export retain scope, paging and column filters
 		addUserFilter: async (filter) => filter,
 		latestPageRequest: 0,
 		activePageRequest: null,
+		exportSnapshot: null,
+		headlineTitle: 'Therapy details',
 		loading: false,
 		loadingActive: true,
 		loadingComplete: true,
 		collection: 'therapy',
 		countCollection: undefined,
+		columns: [{ data: 'subType', numOfObj: false }],
 		totalCountCache: new Map(),
 		filteredCountCache: new Map(),
 		loadTablePageInParallel: async ({ loadRows, loadTotal, loadFiltered }) => ({
@@ -106,10 +112,14 @@ test('table page, counts and full export retain scope, paging and column filters
 			fetchPage({ ...baseRequest, offset: 0, limit: pageSize })
 	});
 	vm.runInContext(
-		transpile(functions + '\nglobalThis.harness = { fetchServerPage, getExportTableData };'),
+		transpile(
+			functions +
+				'\nglobalThis.harness = { fetchServerPage, getExportContext, getExportTableData };'
+		),
 		context
 	);
 	await context.harness.fetchServerPage(request);
+	await context.harness.getExportContext();
 	await context.harness.getExportTableData(() => {});
 	assert.equal(calls.length, 5);
 	for (const call of calls) {
@@ -119,9 +129,11 @@ test('table page, counts and full export retain scope, paging and column filters
 	assert.equal(rowCalls[0].request, request);
 	assert.equal(rowCalls[1].request.offset, 0);
 	assert.equal(rowCalls[1].request.limit, 1000);
-	assert.equal(rowCalls[1].request.columnFilters, request.columnFilters);
+	// The export page is fetched from the export snapshot, so its request is a copy.
+	assert.deepEqual(rowCalls[1].request.columnFilters, request.columnFilters);
 	assert.equal(rowCalls[1].request.sortField, request.sortField);
-	assert.equal(
+	assert.equal(rowCalls[1].request.sortDirection, request.sortDirection);
+	assert.deepEqual(
 		calls.filter(({ type }) => type === 'count').at(-1).columnFilters,
 		request.columnFilters
 	);
