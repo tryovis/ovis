@@ -270,7 +270,7 @@ services:
       file: ./Setup/Backups/compose-hooks.yaml
       service: mongodb-database-lifecycle
     restart: unless-stopped
-    image: ${OVIS_MONGODB_IMAGE:-mongo:latest}
+    image: ${OVIS_MONGODB_IMAGE:-mongo:8.0.4}
     environment:
       - OVIS_ROOT_USERNAME=${OVIS_ROOT_USERNAME:-ovis-root}
       - OVIS_IMPORT_MODE=${OVIS_IMPORT_MODE:-demo}
@@ -499,7 +499,7 @@ services:
       - keycloak
 
   mongodb-restore:
-    image: ${OVIS_MONGODB_IMAGE:-mongo:latest}
+    image: ${OVIS_MONGODB_IMAGE:-mongo:8.0.4}
     container_name: mongodb-restore
     restart: "no"
     depends_on:
@@ -524,7 +524,7 @@ services:
       service: mongodb-backup-lifecycle
     restart: unless-stopped
     stop_grace_period: 2m
-    image: ${OVIS_MONGODB_IMAGE:-mongo:latest}
+    image: ${OVIS_MONGODB_IMAGE:-mongo:8.0.4}
     container_name: mongodb-backup
     depends_on:
       ovis-backend-database-mongodb:
