@@ -1,8 +1,11 @@
 import { createPool } from 'mariadb';
+import { dbLogin } from './dbLogin.mjs';
 import { states } from './sqlStatements.mjs';
 import fs from 'node:fs/promises';
+import { saveSourceManifest } from '../import-common/sourceFiles.mjs';
 import { argv } from 'node:process';
 import { appendQueryResult } from './jsonExport.mjs';
+import { adaptDnpmSql } from './dnpmSchema.mjs';
 
 // Optional: für lokale Runs ohne Docker (harmlos, wenn dotenv nicht installiert ist)
 try {
@@ -20,8 +23,7 @@ let omockHasEntries = false;
 const pool = createPool({
 	host: process.env.ONKOSTAR_DB_HOST,
 	port: parseInt(process.env.ONKOSTAR_DB_PORT || '3306', 10),
-	user: process.env.ONKOSTAR_DB_USER,
-	password: process.env.ONKOSTAR_DB_PASSWORD,
+	...dbLogin('onkostar'),
 	database: 'onkostar',
 	connectionLimit: 5
 });
@@ -65,7 +67,8 @@ async function runQuery(conn, key) {
 
 	console.log(`ONKOSTAR export started: ${key}`);
 	try {
-		const rows = await conn.query(sql);
+		const query = key === 'dnpm' ? await adaptDnpmSql(conn, sql) : sql;
+		const rows = await conn.query(query);
 		await appendQueryResult({
 			outTxtPath: OUT_TXT,
 			omockPath: OMOCK_JSON_TMP,
@@ -132,6 +135,8 @@ async function finalizeOmock() {
 }
 
 async function main() {
+	// Fail before querying ONKOSTAR or touching exports if the second login is locked.
+	if (normalizeStudySystem(process.env.STUDY_SYSTEM) === 'UTMS_LMU') dbLogin('utms');
 	const allKeys = Object.keys(states);
 
 	// Collections bestimmen (wie früher)
@@ -171,6 +176,7 @@ async function main() {
 
 try {
 	await main();
+	await saveSourceManifest();
 	console.log('Programm erfolgreich beendet.');
 } catch (err) {
 	console.error('Fehler aufgetreten:', err);

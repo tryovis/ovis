@@ -1,0 +1,139 @@
+{{- if .Values.auth.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ovis.fullname" . }}-auth
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: ovis-auth
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ovis.selectorLabels" . | nindent 6 }}
+      app: ovis-auth
+  template:
+    metadata:
+      labels:
+        {{- include "ovis.selectorLabels" . | nindent 8 }}
+        app: ovis-auth
+      {{- with .Values.auth.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: express-auth
+          image: "{{ .Values.auth.image.registry }}/{{ .Values.auth.image.repository }}:{{ .Values.auth.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: 5000
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "5000"
+            # network env vars
+            - name: HTTP_PROXY
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: HTTPS_PROXY
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: NO_PROXY
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            - name: http_proxy
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: https_proxy
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: no_proxy
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            - name: OVIS_AUTH_SESSION_URL
+              value: "http://ovis-backend-apollo:4001/auth/session"
+            # keycloak env vars
+            - name: KEYCLOAK_URL
+              value: {{ include "ovis.keycloakUrl" . | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ .Values.keycloak.realm | quote }}
+            - name: KEYCLOAK_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.oidcSecret" . }}
+                  key: clientId
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.oidcSecret" . }}
+                  key: clientSecret
+            - name: KEYCLOAK_ADMIN_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.oidcSecret" . }}
+                  key: adminClientId
+            - name: KEYCLOAK_ADMIN_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.oidcSecret" . }}
+                  key: adminClientSecret
+            # application env vars
+            - name: APP_DOMAIN
+              value: {{ .Values.auth.env.APP_DOMAIN | quote }}
+            - name: OVIS_PUBLIC_ORIGIN
+              value: {{ default .Values.publicOrigin .Values.auth.env.OVIS_PUBLIC_ORIGIN | quote }}
+            - name: FRONTEND_PORT
+              value: {{ .Values.auth.env.FRONTEND_PORT | quote }}
+            - name: NGINX_PROXY_MODE
+              value: {{ .Values.auth.env.NGINX_PROXY_MODE | quote }}
+            - name: NGINX_SSL_ENABLED
+              value: {{ .Values.auth.env.NGINX_SSL_ENABLED | quote }}
+            - name: NGINX_HTTP_PORT
+              value: {{ .Values.auth.env.NGINX_HTTP_PORT | quote }}
+            - name: NGINX_HTTPS_PORT
+              value: {{ .Values.auth.env.NGINX_HTTPS_PORT | quote }}
+          startupProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /, port: http}
+          resources:
+            {{- toYaml .Values.auth.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+      {{- with .Values.auth.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.auth.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.auth.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: express-auth # hardcoded in application code
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: ovis-auth
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ovis.selectorLabels" . | nindent 4 }}
+    app: ovis-auth
+  ports:
+    - name: http
+      port: 5000
+      targetPort: 5000
+      protocol: TCP
+{{- end }}

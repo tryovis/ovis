@@ -1,5 +1,6 @@
 // utils/dd07vLookup.mjs
 import fs from "node:fs/promises";
+import { recordSourceFile } from '../../import-common/sourceFiles.mjs';
 
 /**
  * Baut einen Lookup für SAP/DD07V-artige Wertehilfen.
@@ -19,6 +20,7 @@ export async function createDd07vLookup(filePath, options = {}) {
     encoding = "utf8"
   } = options;
 
+  await recordSourceFile(filePath);
   const content = await fs.readFile(filePath, encoding);
 
   const lines = content

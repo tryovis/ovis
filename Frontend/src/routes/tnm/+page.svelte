@@ -32,7 +32,11 @@
        });
 </script>
 
-<div class:grid-container-tnm={!maximizeTNM3DChart && !maximizeTNMBodyMap && !maximizeTNMOverviewTable && !maximizeTNMMetastasisTable && !maximizeTNMChart}>
+<div
+	class="maximizable-page-layout"
+	class:grid-container-tnm={!maximizeTNM3DChart && !maximizeTNMBodyMap && !maximizeTNMOverviewTable && !maximizeTNMMetastasisTable && !maximizeTNMChart}
+	class:maximized-page-layout={maximizeTNM3DChart || maximizeTNMBodyMap || maximizeTNMOverviewTable || maximizeTNMMetastasisTable || maximizeTNMChart}
+>
 	<div
 		class="tnm-3d-chart box_style box_level2"
 		style="display: {!maximizeTNMBodyMap && !maximizeTNMOverviewTable && !maximizeTNMChart && !maximizeTNMMetastasisTable? 'block' : 'none'}"

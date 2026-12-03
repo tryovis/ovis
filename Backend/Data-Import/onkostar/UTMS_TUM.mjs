@@ -1,5 +1,7 @@
 import { createPool } from 'mariadb';
+import { dbLogin } from './dbLogin.mjs';
 import fs from 'node:fs/promises';
+import { recordSourceFile } from '../import-common/sourceFiles.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,8 +34,7 @@ const DEFAULT_STUDY_TXT = '/shared/utmsStudy.txt';
 const onk = createPool({
 	host: process.env.ONKOSTAR_DB_HOST,
 	port: parseInt(process.env.ONKOSTAR_DB_PORT || '3306'),
-	user: process.env.ONKOSTAR_DB_USER,
-	password: process.env.ONKOSTAR_DB_PASSWORD,
+	...dbLogin('onkostar'),
 	database: 'onkostar',
 	connectionLimit: 5
 });
@@ -64,6 +65,7 @@ function splitPreserveTrailing(line, sep, expectedLen) {
 }
 
 async function readDollarFile(filePath) {
+	await recordSourceFile(filePath);
 	const raw = await fs.readFile(filePath, 'utf8');
 	const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
 	if (!lines.length) return [];
@@ -241,11 +243,10 @@ async function mergeOutAndStudy({ outTxtPath, studyTxtPath, omockPath }) {
 }
 
 async function appendStudyToOmock({ studyTxtPath, omockPath, hasExistingEntries = false }) {
-	const studyRaw = await fs.readFile(studyTxtPath, 'utf8').catch(() => '');
+	const studyRaw = await fs.readFile(studyTxtPath, 'utf8');
 	const study = stripTrailingComma(studyRaw.trim());
 	if (!study) {
-		console.log(`[${SITE}] Keine Study-Daten zum Anhängen gefunden.`);
-		return false;
+		throw new Error(`[${SITE}] Die erzeugte Study-Datei ist leer.`);
 	}
 
 	await fs.writeFile(omockPath, `${hasExistingEntries ? ',\n' : ''}${study}`, { flag: 'a' });

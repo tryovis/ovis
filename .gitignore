@@ -1,4 +1,5 @@
 .env
+/.ovis-init-*
 node_modules
 .DS_Store
 Backend/Authentication/data/
@@ -45,3 +46,7 @@ openspec/
 docs/
 .pi/extensions/emdash-hook.ts
 Backend/Apollo/differential/ast-differential-*.json
+
+# Local test and build scratch files
+/tmp/
+__pycache__/

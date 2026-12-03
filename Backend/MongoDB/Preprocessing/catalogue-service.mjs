@@ -1,9 +1,11 @@
 import http from 'node:http';
 import net from 'node:net';
-import { createWriteStream, existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { createWriteStream, existsSync, renameSync } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 const PORT = Number(process.env.CATALOGUE_SERVICE_PORT || process.env.PREPROCESSOR_PORT || 9000);
 const HOST = process.env.CATALOGUE_SERVICE_HOST || '0.0.0.0';
@@ -25,13 +27,19 @@ const noCacheHeaders = {
 };
 
 const state = {
-	status: 'waiting', // waiting | uploading | uploaded | processing | ready | error
+	status: 'waiting', // waiting | processing | ready | error
 	lastUploadAt: null,
 	lastProcessedAt: null,
-	lastError: null
+	lastError: null,
+	processingUploadId: null,
+	queuedUploadId: null,
+	lastProcessedUploadId: null,
+	recentProcessedUploadIds: []
 };
 
 let processingPromise = null;
+let currentUploadId = null;
+let uploadInProgress = false;
 let retryTimer = null;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -147,7 +155,7 @@ async function runNode(scriptPath, args = []) {
 		if (nodeArgs.length > args.length + 1) {
 			console.log('[catalogue-service] Large import mode enabled. This can take several minutes.');
 		}
-		const child = spawn('node', nodeArgs, {
+		const child = spawn(process.execPath, nodeArgs, {
 			stdio: ['ignore', 'inherit', 'inherit'],
 			env: process.env,
 			cwd: process.cwd()
@@ -163,9 +171,12 @@ async function runNode(scriptPath, args = []) {
 
 async function processOmock() {
 	if (processingPromise) return processingPromise;
+	clearTimeout(retryTimer);
+	retryTimer = null;
 
 	processingPromise = (async () => {
 		state.status = 'processing';
+		state.processingUploadId = currentUploadId;
 		state.lastError = null;
 		console.log('[catalogue-service] Preparing imported data for OVIS...');
 
@@ -188,7 +199,15 @@ async function processOmock() {
 			throw new Error(`Catalogue generation finished, but ${CATALOGUE_PATH} not found`);
 		}
 
+		// Keep the input for retries until both database import and catalogue generation succeed.
+		await fs.unlink(OMOCK_PATH);
+		console.log('[catalogue-service] Removed processed omock.json');
+
 		state.status = 'ready';
+		state.lastProcessedUploadId = state.processingUploadId;
+		if (state.processingUploadId) {
+			state.recentProcessedUploadIds = [...state.recentProcessedUploadIds.slice(-31), state.processingUploadId];
+		}
 		state.lastProcessedAt = catStat.mtime.getTime();
 		console.log(
 			`[catalogue-service] Done. OVIS catalogue is ready (${formatBytes(catStat.size)}).`
@@ -204,23 +223,21 @@ async function processOmock() {
 		})
 		.finally(() => {
 			processingPromise = null;
-
-			// If an upload came in while we were processing, process it next.
-			// This avoids rejecting uploads with 409 and keeps data-import containers simple.
-			void (async () => {
-				const queued = await safeStat(QUEUED_OMOCK_PATH);
-				if (!queued) return;
-
+			state.processingUploadId = null;
+			// Promotion and upload commits must not interleave between rename and ID assignment.
+			if (existsSync(QUEUED_OMOCK_PATH)) {
 				try {
 					console.log('[catalogue-service] Detected queued upload; promoting and re-processing');
-					await fs.rename(QUEUED_OMOCK_PATH, OMOCK_PATH);
+					renameSync(QUEUED_OMOCK_PATH, OMOCK_PATH);
+					currentUploadId = state.queuedUploadId;
+					state.queuedUploadId = null;
 					void processOmock();
 				} catch (err) {
 					state.status = 'error';
-					state.lastError = err?.message ?? String(err);
+					state.lastError = err.message;
 					console.error('[catalogue-service] Failed to promote queued upload:', err);
 				}
-			})();
+			}
 		});
 
 	return processingPromise;
@@ -263,34 +280,35 @@ async function serveCatalogue(res) {
 }
 
 async function handleUpload(req, res) {
-	const isBusy = state.status === 'processing';
+	if (uploadInProgress || existsSync(QUEUED_OMOCK_PATH)) {
+		return sendJson(res, 409, { error: 'Another upload is in progress or queued; retry shortly' });
+	}
+	uploadInProgress = true;
+	try {
+		return await acceptUpload(req, res);
+	} finally {
+		uploadInProgress = false;
+	}
+}
 
-	// Ensure parent directory exists
+async function acceptUpload(req, res) {
+	const uploadId = randomUUID();
 	await fs.mkdir(path.dirname(OMOCK_PATH), { recursive: true });
 
-	if (!isBusy) state.status = 'uploading';
-	state.lastError = null;
-
-	const targetPath = isBusy ? QUEUED_OMOCK_PATH : OMOCK_PATH;
-	const tmpPath = `${targetPath}.uploading`;
-	let bytes = 0;
-
-	await new Promise((resolve, reject) => {
-		const ws = createWriteStream(tmpPath);
-
-		req.on('data', (chunk) => {
-			bytes += chunk.length;
-		});
-
-		req.on('error', reject);
-		ws.on('error', reject);
-
-		ws.on('finish', resolve);
-		req.pipe(ws);
-	});
-
-	await fs.rename(tmpPath, targetPath);
-	if (!isBusy) state.status = 'uploaded';
+	const tmpPath = `${OMOCK_PATH}.uploading`;
+	const ws = createWriteStream(tmpPath, { flags: 'wx', mode: 0o600 });
+	let isBusy;
+	try {
+		await pipeline(req, ws);
+		isBusy = Boolean(processingPromise);
+		renameSync(tmpPath, isBusy ? QUEUED_OMOCK_PATH : OMOCK_PATH);
+	} catch (error) {
+		await fs.rm(tmpPath, { force: true });
+		throw error;
+	}
+	const bytes = ws.bytesWritten;
+	if (isBusy) state.queuedUploadId = uploadId;
+	else currentUploadId = uploadId;
 	state.lastUploadAt = Date.now();
 
 	console.log(
@@ -302,7 +320,7 @@ async function handleUpload(req, res) {
 	// Kick off processing asynchronously (or leave it queued if currently processing).
 	if (!isBusy) void processOmock();
 
-	return sendJson(res, 202, { ok: true, queued: isBusy, uploadedBytes: bytes, state });
+	return sendJson(res, 202, { ok: true, uploadId, queued: isBusy, uploadedBytes: bytes, state });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -335,6 +353,12 @@ const server = http.createServer(async (req, res) => {
 		}
 
 		if (req.method === 'POST' && url.pathname === '/process') {
+			if (!processingPromise && !existsSync(OMOCK_PATH)) {
+				return sendJson(res, 409, {
+					error: 'No import file available; upload a new omock.json to reprocess',
+					state
+				});
+			}
 			void processOmock();
 			return sendJson(res, 202, { ok: true, state });
 		}
@@ -346,8 +370,22 @@ const server = http.createServer(async (req, res) => {
 	}
 });
 
-server.listen(PORT, HOST, async () => {
-	console.log(`[catalogue-service] Listening on http://${HOST}:${PORT}`);
+// These can only be incomplete streams from a previous process, never accepted imports.
+await fs.rm(`${OMOCK_PATH}.uploading`, { force: true });
+await fs.rm(`${QUEUED_OMOCK_PATH}.uploading`, { force: true });
+if (!existsSync(OMOCK_PATH) && existsSync(QUEUED_OMOCK_PATH)) {
+	await fs.rename(QUEUED_OMOCK_PATH, OMOCK_PATH);
+}
+if (!existsSync(OMOCK_PATH)) {
+	const catalogue = await safeStat(CATALOGUE_PATH);
+	if (catalogue?.isFile()) {
+		state.status = 'ready';
+		state.lastProcessedAt = catalogue.mtime.getTime();
+	}
+}
+
+server.listen(PORT, HOST, () => {
+	console.log(`[catalogue-service] Listening on http://${HOST}:${server.address().port}`);
 	console.log(`[catalogue-service] OMOCK_PATH=${OMOCK_PATH}`);
 	console.log(`[catalogue-service] CATALOGUE_PATH=${CATALOGUE_PATH}`);
 

@@ -2,7 +2,7 @@ import type { BackendSession } from './backend-auth';
 
 const CLINICAL_COLLECTIONS = new Set([
 	'patient', 'diagnosis', 'histology', 'therapy', 'progress', 'followUp', 'tnm',
-	'metastasis', 'consultation', 'tumorBoard', 'diagnostic', 'kaplanMeier',
+	'metastasis', 'consultation', 'tumorBoard', 'dnpm', 'diagnostic', 'kaplanMeier',
 	'study', 'studyPatient', 'supplementary', 'molecularMarker', 'bioMaterial',
 	'status', 'ops', 'operation', 'systemic', 'radiation'
 ]);

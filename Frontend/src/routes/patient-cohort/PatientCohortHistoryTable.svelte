@@ -28,7 +28,9 @@
 		{ data: 'ICDO_localizationCode', header: $t("localizationCode"), tooltip: `<a target="_blank" href="https://www.dimdi.de/dynamic/de/klassifikationen/icd/icd-o-3/icd03rev2html/">${$t("localizationCodeLong")}</a>` },
 		{ data: 'ICDO_histologyCode', header: $t("histologyCode"), tooltip: `<a target="_blank" href="https://www.dimdi.de/dynamic/de/klassifikationen/icd/icd-o-3/icd03rev2html/">${$t("histologyCodeLong")}</a>` },
 		{ data: 'ageAtDiagnosis', header: $t("diagnosisAge"), tooltip: $t("ageAtDiagnosis") },
-		{ data: 'reportID', header: $t("reportID"), ccp: false, tooltip: $t("reportID") }
+		{ data: 'reportID', header: $t("reportID"), ccp: false, tooltip: $t("reportID") },
+		{ data: 'internal', header: 'I/E', ccp: false, tooltip: $t('diagnosisLocation') },
+		{ data: 'organizationalUnit', header: $t('organizationalUnitShort'), ccp: false, tooltip: $t('organizationalUnit') }
     ]
 
 </script>

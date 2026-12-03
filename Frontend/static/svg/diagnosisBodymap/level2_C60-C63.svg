@@ -9,9 +9,9 @@
    xmlns="http://www.w3.org/2000/svg"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
-   width="300mm"
-   height="300mm"
-   viewBox="0 0 1062.9921 1062.9921"
+   width="700"
+   height="750"
+   viewBox="0 0 700 750"
    id="svg5497"
    version="1.1"
    inkscape:version="0.91 r13725"
@@ -48,7 +48,8 @@
       </cc:Work>
     </rdf:RDF>
   </metadata>
-  <g
+  <g id="bodymap-artwork" transform="translate(0,25) scale(0.65851853)">
+<g
      inkscape:label="Laag 1"
      inkscape:groupmode="layer"
      id="layer1"
@@ -160,5 +161,6 @@
        id="path4167"
        inkscape:connector-curvature="0"
        sodipodi:nodetypes="ccccccccccccccccccccccccccccccccccccccc" />
+  </g>
   </g>
 </svg>

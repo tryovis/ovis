@@ -25,7 +25,22 @@ const joinText = (input) => ({
 	]
 });
 
-function visibleArrayText(collection, field) {
+function visibleColumnText(collection, field) {
+	if (collection === 'dnpm') {
+		// Therapy history displays IDs/line numbers as text and dates in German UTC format.
+		// Search the same values for both paged rows and their filtered count.
+		if (['patID', 'tumorID', 'lineNumber', 'priority', 'followUpCount'].includes(field)) return asText(`$${field}`);
+		if (['startDate', 'endDate', 'dnpmOccurrenceDate', 'latestCostCoverageDate'].includes(field)) {
+			return {
+				$dateToString: {
+					format: '%d.%m.%Y',
+					date: { $convert: { input: `$${field}`, to: 'date', onError: null, onNull: null } },
+					timezone: 'UTC',
+					onNull: '-'
+				}
+			};
+		}
+	}
 	if (collection === 'study' && field === 'studyPatients') {
 		return asText({ $size: arrayOrEmpty('$studyPatients') });
 	}
@@ -120,7 +135,7 @@ function formattedColumnText(collection, field, timeZone) {
 	}
 	// GraphQL prints numeric/boolean legacy values as text even for String fields.
 	// Scalar conversion excludes embedded objects and unrecognized arrays.
-	return visibleArrayText(collection, field) ?? asText(`$${field}`);
+	return visibleColumnText(collection, field) ?? asText(`$${field}`);
 }
 
 const columnFilterStages = (columnFilters, collection) =>

@@ -101,8 +101,7 @@ const definitions = {
 		centerCase: ['Ja', 'Nein'],
 		internal: ['Meine Einrichtung'],
 		rareCancer: ['true'],
-		sclc: ['sclc'],
-		nsclc: ['nsclc'],
+		sclc: ['sclc', 'nsclc'],
 		oz_example: ['true'],
 		enets_gepNet: ['true'],
 		ageAtDiagnosisGroup: ['60-69']
@@ -198,6 +197,28 @@ function fixture(restricted = true) {
 	};
 }
 for (const restricted of [true, false]) {
+	for (const value of ['sclc', 'nsclc']) {
+		test(`${value.toUpperCase()} targets the shared diagnosis field in the real catalogue (${restricted ? 'restricted' : 'full'})`, () => {
+			const h = fixture(restricted);
+			const catalogue = JSON.parse(fs.readFileSync(
+				new URL('../../Backend/MongoDB/ovis-catalogue.json', import.meta.url), 'utf8'
+			));
+			if (restricted) {
+				for (const group of catalogue)
+					for (const field of group.childCategories) field.criteria = [];
+			}
+			h.lens.setCatalogue(catalogue);
+			h.run(catalogues);
+			h.c.selectCatalog(value, value.toUpperCase());
+			assert.equal(h.rows().length, 1);
+			assert.equal(h.row('nsclc'), undefined);
+			assert.deepEqual(h.row('sclc', 'diagnosis').values.map((entry) => entry.value), [value]);
+			assert.deepEqual(h.lens.ast().children[0].children[0].children, [
+				{ key: 'sclc', type: 'EQUALS', system: 'diagnosis', value }
+			]);
+			assert.equal(h.reloads.length, 1);
+		});
+	}
 	test(`quick selections use actual codes and compose without dropping criteria (${
 		restricted ? 'restricted' : 'full'
 	})`, () => {
@@ -277,8 +298,10 @@ for (const restricted of [true, false]) {
 			['agegroups_adult', '60-69']
 		])
 			h.c.selectCatalog(key, label);
-		assert.equal(h.rows().length, 6);
+		assert.equal(h.rows().length, 5);
 		assert.equal(h.row('rareCancer').values[0].value, 'true');
+		assert.deepEqual(h.row('sclc').values.map(({ value }) => value), ['sclc', 'nsclc']);
+		assert.equal(h.row('nsclc'), undefined);
 		assert.equal(h.row('ageAtDiagnosisGroup').values[0].value, '60-69');
 	});
 	test(`TNM dialog exact/grouped clicks remain separate (${
@@ -321,7 +344,7 @@ for (const restricted of [true, false]) {
 				settings: () => [{ aoColumns: [{ data: key, nTh: { textContent: 'Column title' } }] }],
 				row: () => ({ data: () => row })
 			};
-			h.c.bindCellClickHandler(() => dt, cell, value, 0, system, true);
+			h.c.bindCellClickHandler(() => dt, cell, value, 0, system, h.c.currentDataPasser, true);
 			cell.onclick();
 		};
 		click('patient', 'gender', 'm');

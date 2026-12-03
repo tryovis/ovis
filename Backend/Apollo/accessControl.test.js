@@ -4,7 +4,7 @@ const { ApolloServer } = require('@apollo/server');
 const { createAccessControl } = require('./accessControl');
 const userResolvers = require('./resolver/resolver');
 
-const collections = { usr: 'user', patient: 'patient', diagnosis: 'diagnosis', therapy: 'therapy' };
+const collections = { usr: 'user', patient: 'patient', diagnosis: 'diagnosis', therapy: 'therapy', dnpm: 'dnpm' };
 const user = (id, role = 'user', extra = {}) => ({ _id: id, role, status: 'active', ...extra });
 const env = {
 	OVIS_IMPORT_MODE: 'credos',
@@ -301,6 +301,29 @@ test('bulk ID uploads in two OR branches fit the filter budget and retain the ac
 	await denied(() => read(JSON.stringify({ operand: 'OR', children: Array(2000).fill(equals('gender', 'w')) })));
 	await denied(() => read(JSON.stringify({ ...equals('patID', ['p1']), type: 'PATIENT_IDS' })));
 	await denied(() => read(JSON.stringify({ ...branch('One'), type: 'PATIENT_IDS', value: ['p2'] })));
+});
+
+test('DNPM requires authentication and preserves assigned cohorts and repeated source records', async () => {
+	const f = fixture();
+	f.rows.dnpm = [
+		{ _id: 'd1', patID: 'p1', tumorID: 't1', eventType: 'recommendation' },
+		{ _id: 'd2', patID: 'p1', tumorID: 't1', eventType: 'recommendation' },
+		{ _id: 'd3', patID: 'p2', tumorID: 't2', eventType: 'recommendation' },
+		{ _id: 'c1', patID: 'p1', tumorID: null, eventType: 'consent' },
+		{ _id: 'c2', patID: 'p2', tumorID: null, eventType: 'consent' }
+	];
+	const restriction = { system: 'patient', key: 'patID', type: 'EQUALS', value: 'p1' };
+	f.rows.user[0].userFilter = [JSON.stringify({ operand: 'AND', children: [restriction] })];
+	const guarded = f.control.protectResolvers([userResolvers])[0];
+	await denied(async () => guarded.Query.getDnpm(null, {}, await f.context(), info('getDnpm')), 'UNAUTHENTICATED');
+	const context = await f.context('alice');
+	for (const filter of [undefined, JSON.stringify({ operand: 'OR', children: [restriction, { ...restriction, value: 'p2' }] })]) {
+		const result = await guarded.Query.getDnpm(null, { filter }, context, info('getDnpm'));
+		assert.deepEqual(result.map(row => row._id), ['d1', 'd2', 'c1']);
+	}
+	const diagnosisFilter = JSON.stringify({ operand: 'AND', children: [{ system: 'diagnosis', key: 'tumorID', type: 'EQUALS', value: 't1' }] });
+	const result = await guarded.Query.getDnpm(null, { filter: diagnosisFilter }, context, info('getDnpm'));
+	assert.deepEqual(result.map(row => row._id), ['d1', 'd2'], 'A patient-level consent must not acquire an inferred tumour association');
 });
 
 test('C30-C39 remains mandatory when personal C34 and year filters are added, removed or OR-expanded', async () => {

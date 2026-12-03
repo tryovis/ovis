@@ -1,0 +1,128 @@
+{{- if .Values.import.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ovis.fullname" . }}-import
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: ovis-import
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ovis.selectorLabels" . | nindent 6 }}
+      app: ovis-import
+  template:
+    metadata:
+      labels:
+        {{- include "ovis.selectorLabels" . | nindent 8 }}
+        app: ovis-import
+      {{- with .Values.import.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if eq .Values.import.importMode "demo" }}
+      initContainers:
+        - name: wait-for-preprocessor
+          image: "{{ .Values.import.image.registry }}/{{ .Values.import.image.repository }}-{{ .Values.import.importMode }}:{{ .Values.import.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              for attempt in $(seq 1 180); do
+                if curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS http://ovis-backend-mongodb-data-preprocessing:9000/health >/dev/null; then exit 0; fi
+                sleep 2
+              done
+              exit 1
+      {{- end }}
+      containers:
+        - name: data-import
+          image: "{{ .Values.import.image.registry }}/{{ .Values.import.image.repository }}-{{ .Values.import.importMode }}:{{ .Values.import.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- with .Values.import.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          env:
+            # network env vars
+            - name: HTTP_PROXY
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: HTTPS_PROXY
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: NO_PROXY
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            - name: http_proxy
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: https_proxy
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: no_proxy
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            # application env vars
+            - name: CREDOS_EXPORT_DIR
+              value: {{ .Values.import.env.CREDOS_EXPORT_DIR | quote }}
+            - name: CREDOS_IMPORTER_NODE_HEAP_MB
+              value: {{ .Values.import.env.CREDOS_IMPORTER_NODE_HEAP_MB | quote }}
+            - name: STUDY_SYSTEM
+              value: {{ .Values.import.env.STUDY_SYSTEM | quote }}
+            - name: STUDY_ULM_DIR
+              value: {{ .Values.import.env.STUDY_ULM_DIR | quote }}
+            {{- with .Values.import.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if ne .Values.import.importMode "demo" }}
+          volumeMounts:
+            - name: credos-exports
+              mountPath: /input/CREDOSExportFiles
+              readOnly: true
+            - name: utms-exports
+              mountPath: /input/UTMSExportFiles
+              readOnly: true
+          {{- end }}
+          {{- if eq .Values.import.importMode "demo" }}
+          # The image uploads once and stays running, just as in Compose.
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - >-
+                  curl --noproxy '*' --max-time 5 -fsS http://ovis-backend-mongodb-data-preprocessing:9000/health
+                  | grep -Eq '"ready"[[:space:]]*:[[:space:]]*true'
+            periodSeconds: 10
+            timeoutSeconds: 10
+          {{- end }}
+          resources:
+            {{- toYaml .Values.import.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+      {{- if ne .Values.import.importMode "demo" }}
+      volumes:
+        - name: credos-exports
+          persistentVolumeClaim:
+            claimName: {{ include "ovis.fullname" . }}-credos-exports
+        - name: utms-exports
+          persistentVolumeClaim:
+            claimName: {{ include "ovis.fullname" . }}-utms-exports
+      {{- end }}
+      {{- with .Values.import.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.import.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.import.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

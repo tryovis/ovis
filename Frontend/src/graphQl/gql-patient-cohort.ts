@@ -84,6 +84,8 @@ export const getPatientCohortHistoryTable = (continueFromID: string | undefined 
             ICDO_histologyCode
             ageAtDiagnosis
             reportID
+            internal
+            organizationalUnit
           }
     }`,
     variables: {

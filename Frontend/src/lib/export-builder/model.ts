@@ -379,6 +379,15 @@ export const datasets: Dataset[] = [
 		fields: [tumor(), patient(), field('diagnosisDate', 'diagnosisDateLong', 'date'), record()]
 	},
 	{
+		id: 'dnpm',
+		dateField: 'dnpmOccurrenceDate',
+		label: 'dnpm',
+		icon: 'tumorBoard',
+		description: 'dnpmExportDescription',
+		fields: [tumor(), patient(), field('sourceID', 'dnpmSourceID', 'text', true),
+			field('eventType', 'type', 'text', true), field('dnpmOccurrenceDate', 'date', 'date', true), record()]
+	},
+	{
 		id: 'supplementary',
 		dateField: 'supplementaryOccurrenceDate',
 		label: 'supplementaryInformation',
@@ -418,6 +427,7 @@ export const relations: Relation[] = [
 		'progress',
 		'metastasis',
 		'tumorBoard',
+		'dnpm',
 		'consultation',
 		'status',
 		'molecularMarker',

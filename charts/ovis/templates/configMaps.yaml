@@ -1,0 +1,11 @@
+{{- if .Values.mongodb.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ovis.fullname" . }}-initdb
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+data:
+  initdb.js: |
+    {{- .Files.Get "files/initdb.js" | nindent 4 }}
+{{- end }}

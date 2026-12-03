@@ -4,7 +4,7 @@
 	let exportContext: ExportContext = {};
 	import { Chart, registerables } from 'chart.js';
 	import type { ChartConfiguration, ChartDataset } from 'chart.js';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { getSurvivalFollowUpAssessment } from '../../graphQl/gql-survival';
 	import Headline from '../../components/Headline.svelte';
 	import { createTable, changeRowCount } from '../../tableBuilder';
@@ -18,6 +18,7 @@
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import {addUserFilter} from '../../components/UserFilter'
 	import { iconPath } from '$lib/path-utils';
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
 	import { responsiveChartFontSize, usesCompactChartLayout } from '$lib/responsiveChartSizing';
 
     let filterActive = true;
@@ -42,6 +43,8 @@
 	let aspectRatio = 2;
 	let updating:boolean = false;
 	let dataPasser: LensDataPasser;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let requestGeneration = 0;
 
     const loadingIcon = iconPath('spinner.svg')
     userStore.subscribe((value: any) => {
@@ -136,6 +139,15 @@
 		]
 	};
 
+	async function refreshFollowUpAssessment() {
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
+		if (filterActive) {
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
+		}
+		filter = JSON.stringify(await addUserFilter(JSON.parse(activeFilter)));
+		createBarChart();
+	}
+
 	onMount(async () => { 
 		await import("@samply/lens");
 
@@ -180,13 +192,23 @@
 
 			mounted = true;
 			createBarChart();
+			unsubscribeFilterRefresh = subscribeFilterRefresh(refreshFollowUpAssessment);
 		});
 	});
 
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterRefresh?.();
+		chartInstance?.destroy();
+		survivalFollowUpAssessmentTable?.destroy?.();
+	});
+
 	function createBarChart() {
+		const generation = ++requestGeneration;
 		updating = true;
 		const requestedContext = { filterActive: true, filter, selection: { model: 'followUpAssessment', intervalStart, intervalEnd, includeTherapy, includeVitaldate } };
 		getSurvivalFollowUpAssessment(intervalStart, intervalEnd, includeTherapy, includeVitaldate, filter).then((result) => {
+			if (generation !== requestGeneration) return;
 			exportContext = requestedContext;
 			let inputArray = result;
 			
@@ -281,7 +303,7 @@
 					tableData ,
 					columns,
 					tableShownRows,
-					sortingIndex
+				sortingIndex
 			);
 			updating = false;
 		}).catch((error) => {

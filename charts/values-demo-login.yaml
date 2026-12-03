@@ -1,0 +1,8 @@
+# Layer on top of values-demo.yaml to exercise the bundled Keycloak login.
+# Use the MongoDB root username and rootPassword from the generated Secret.
+apollo:
+  env:
+    PUBLIC_LOGIN_ENABLED: "true"
+frontend:
+  env:
+    PUBLIC_LOGIN_ENABLED: "true"

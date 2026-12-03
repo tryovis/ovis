@@ -4,7 +4,7 @@
 	import { t } from '../../store/languageStore';
 	import { userStore } from '../../store/userStore';
 	import { getPatientCohortOverviewTable } from '../../graphQl/gql-patient-cohort.js';
-	import { onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import type { LensDataPasser } from '@samply/lens';
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import { singlePatientStore } from '../../store/singlePatientStore.js';
@@ -13,6 +13,7 @@
 	import { getNavigationAvailability } from '../../config/navigation-availability';
 	import { bioMaterialDataStore, loadBioMaterialData } from '../../store/bioMaterialDataStore';
 	import { appPath, iconPath } from '$lib/path-utils';
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
 
 	type FilterActiveState = {
 		filterActive: boolean;
@@ -40,30 +41,37 @@
 
 	let dataPasser: LensDataPasser;
 	let patientData: PatientOverviewRow[] = [];
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let requestGeneration = 0;
+
+	async function loadPatientSelection() {
+		const generation = ++requestGeneration;
+		let nextPatientData: PatientOverviewRow[] = [];
+		if (filterActive && dataPasser) {
+			const filter = await addUserFilter(JSON.stringify(dataPasser.getAstAPI()));
+			const serializedFilter = typeof filter === 'string' ? filter : JSON.stringify(filter);
+			nextPatientData = await getPatientCohortOverviewTable(null, 5, serializedFilter);
+		}
+		if (generation !== requestGeneration) return;
+
+		patientData = nextPatientData;
+		showSinglePatient = patientData.length === 1;
+		singlePatientStore.update((storeValues) => {
+			storeValues.singlePatient = showSinglePatient ? patientData[0].patID : '';
+			return storeValues;
+		});
+	}
 
 	onMount(async () => {
 		await import('@samply/lens');
 		await tick();
+		await loadPatientSelection();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadPatientSelection);
+	});
 
-		if (filterActive && dataPasser) {
-			const filter = await addUserFilter(JSON.stringify(dataPasser.getAstAPI()));
-			const serializedFilter = typeof filter === 'string' ? filter : JSON.stringify(filter);
-			patientData = await getPatientCohortOverviewTable(null, 5, serializedFilter);
-		}
-
-		showSinglePatient = patientData.length === 1;
-
-		if (showSinglePatient) {
-			singlePatientStore.update((storeValues) => {
-				storeValues.singlePatient = patientData[0].patID;
-				return storeValues;
-			});
-		} else {
-			singlePatientStore.update((storeValues) => {
-				storeValues.singlePatient = '';
-				return storeValues;
-			});
-		}
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterRefresh?.();
 	});
 
 	let currentRole = '';
@@ -202,6 +210,13 @@
 			icon: tumorboardIcon,
 			labelKey: 'tumorboards',
 			enabled: navConfig.timeline.tumorboard
+		},
+		{
+			id: 'dnpm',
+			route: 'dnpm',
+			icon: molecularDiagnosticIcon,
+			labelKey: 'extendedMtbInformation',
+			enabled: navConfig.timeline.dnpm
 		},
 		{
 			id: 'consultation',
@@ -502,7 +517,7 @@
 				aria-expanded={openDropdown === 'admin'}
 				on:click={(event) => toggleDropdown('admin', event)}
 			>
-				<img src={adminIcon} alt="admin" class="menuebar-icon" />{$t('admin')}
+				<img src={adminIcon} alt="admin" class="menuebar-icon admin-tools-icon" />{$t('admin')}
 				<img src={caretDownIcon} alt="carretDown" class="caret-down-icon" />
 			</button>
 			<div class="dropdown-content">
@@ -548,6 +563,13 @@
 		width: 0.7em; /* Breite anpassen */
 		height: 0.7em; /* Höhe anpassen */
 		margin-left: 5px;
+	}
+
+	.admin-tools-icon {
+		width: 0.82em;
+		height: 0.82em;
+		margin-left: -0.2em;
+		margin-right: 0.55em;
 	}
 
 	:global(.dark-mode) .caret-down-icon {

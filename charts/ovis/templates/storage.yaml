@@ -1,0 +1,18 @@
+{{- range .Values.persistence }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ovis.fullname" $ }}-{{ .name }}
+  labels:
+    {{- include "ovis.labels" $ | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml (default (list "ReadWriteOnce") .accessModes) | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .size }}
+  {{- if .storageClass }}
+  storageClassName: {{ .storageClass | quote }}
+  {{- end }}
+{{- end }}

@@ -15,6 +15,7 @@ const EXPORT_COLLECTIONS = Object.freeze({
 	progress: 'progress',
 	metastasis: 'metastasis',
 	tumorBoard: 'tumorBoard',
+	dnpm: 'dnpm',
 	consultation: 'consultation',
 	status: 'status',
 	molecularMarker: 'molecularMarker',

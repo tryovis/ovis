@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ovis
+description: OVIS demo and configurable site deployment, based on the supplied OVIS Helm chart
+type: application
+version: 1.1.0
+kubeVersion: ">=1.26.0-0"

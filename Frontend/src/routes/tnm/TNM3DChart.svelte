@@ -5,7 +5,7 @@
 	import Headline from '../../components/Headline.svelte';
 	import * as d3 from 'd3';
 	import { gridPlanes3D, cubes3D, lineStrips3D } from 'd3-3d';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { maxStore } from '../../store/maxStore';
 	import { getTNM3DChart } from '../../graphQl/gql-tnm';
 	import { createTable, changeRowCount } from '../../tableBuilder';
@@ -17,6 +17,7 @@
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import { configStore } from '../../store/configStore';
 	import { addUserFilter } from '../../components/UserFilter';
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
 	import { iconPath } from '$lib/path-utils';
 
 	let filterActive = true;
@@ -187,14 +188,20 @@
 	}
 
 	let filter = JSON.stringify({ operand: 'OR', children: [] });
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let chartRequestGeneration = 0;
+
+	async function refreshTnmData() {
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
+		if (filterActive) {
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
+		}
+		filter = JSON.stringify(await addUserFilter(JSON.parse(activeFilter)));
+		await paintChart(scale);
+	}
 
 	onMount(async () => {
 		await import('@samply/lens');
-
-		if (filterActive) {
-			filter = JSON.stringify(dataPasser.getAstAPI());
-		}
-		filter = JSON.stringify(await addUserFilter(JSON.parse(filter)));
 
 		mounted = true;
 
@@ -213,8 +220,14 @@
 		selectedNType = TNM3DChartSelectedNType;
 		selectedMType = TNM3DChartSelectedMType;
 		selectedTimeType = TNM3DChartSelectedTimeType;
+		await refreshTnmData();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(refreshTnmData);
+	});
 
-		//paintChart(scale);
+	onDestroy(() => {
+		chartRequestGeneration += 1;
+		unsubscribeFilterRefresh?.();
+		tnm3DChartTable?.destroy?.();
 	});
 
 	function initializeTable(): void {
@@ -258,6 +271,7 @@
 	}
 
 	async function paintChart(scale: number) {
+		const requestGeneration = ++chartRequestGeneration;
 		//SVG groups
 		cubesGroup = null;
 		xGridGroup = null;
@@ -289,6 +303,7 @@
 			selectedTNMType.value,
 			filter
 		);
+		if (requestGeneration !== chartRequestGeneration) return;
 		console.log('RESULT TNM', result);
 		updating = false;
 

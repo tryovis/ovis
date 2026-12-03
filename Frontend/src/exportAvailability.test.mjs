@@ -34,7 +34,7 @@ const configuration = (enabled) => ({
 		nuclear: enabled,
 		other: enabled
 	},
-	timeline: { progress: enabled, tumorboard: enabled, consultation: enabled, status: enabled },
+	timeline: { progress: enabled, tumorboard: enabled, dnpm: enabled, consultation: enabled, status: enabled },
 	survival: { enabled },
 	supplementary: { enabled },
 	molecular: { enabled },
@@ -60,6 +60,7 @@ const allDatasetIds = [
 	'progress',
 	'metastasis',
 	'tumorBoard',
+	'dnpm',
 	'consultation',
 	'status',
 	'molecularMarker',
@@ -81,15 +82,16 @@ test('all enabled Demo navigation exposes consultation and studies but excludes 
 	assert.deepEqual(ids(config, false), allDatasetIds.filter((id) => id !== 'bioMaterial').sort());
 });
 
-test('all enabled CCP navigation exposes biomaterial but excludes Demo consultation and studies', () => {
+test('CCP navigation and exports exclude DNPM, consultation and studies', () => {
 	const config = configuration(true);
 	const nav = getNavigationAvailability(config, true);
 	assert.equal(nav.consultation, false);
 	assert.equal(nav.study, false);
+	assert.equal(nav.dnpm, false);
 	assert.equal(nav['bio-material'], true);
 	assert.deepEqual(
 		ids(config, true),
-		allDatasetIds.filter((id) => !['consultation', 'studyPatient', 'study'].includes(id)).sort()
+		allDatasetIds.filter((id) => !['dnpm', 'consultation', 'studyPatient', 'study'].includes(id)).sort()
 	);
 });
 
@@ -131,6 +133,7 @@ const independentlyEnabled = [
 	['therapy', 'other', 'therapy-other', []],
 	['timeline', 'progress', 'progress', ['progress']],
 	['timeline', 'tumorboard', 'tumorboard', ['tumorBoard']],
+	['timeline', 'dnpm', 'dnpm', ['dnpm'], 'demo'],
 	['timeline', 'consultation', 'consultation', ['consultation'], 'demo'],
 	['timeline', 'status', 'status', ['status']],
 	['supplementary', 'enabled', 'supplementary', ['supplementary']],
@@ -207,6 +210,20 @@ test('availability preserves the locally discovered field catalogue', () => {
 	];
 	const result = getAvailableExportDatasets(configuration(true), false, catalog);
 	assert.deepEqual(result, [catalog[0]]);
+});
+
+test('CCP excludes the Onkostar additions from discovered fields without changing OVis', () => {
+	const catalog = [
+		{ id: 'diagnosis', fields: ['tumorID', 'internal', 'organizationalUnit'] },
+		{ id: 'histology', fields: ['ICDO_histologyDate', 'pathologyLocation', 'pathologyInstitute'] },
+		{ id: 'tumorBoard', fields: ['recommendation', 'originalRecommendation', 'nctMaster', 'molecularCounseling', 'dnpmTargetFound', 'dnpmMvConsentStatus'] }
+	].map(dataset => ({ ...dataset, fields: dataset.fields.map(id => ({ id, type: 'text' })) }));
+	const before = structuredClone(catalog);
+	assert.deepEqual(getAvailableExportDatasets(configuration(true), true, catalog).map(dataset => dataset.fields.map(field => field.id)), [
+		['tumorID'], ['ICDO_histologyDate'], ['recommendation']
+	]);
+	assert.deepEqual(getAvailableExportDatasets(configuration(true), false, catalog), before);
+	assert.deepEqual(catalog, before);
 });
 
 test('availability calculation does not mutate settings or retain previous variant results', () => {

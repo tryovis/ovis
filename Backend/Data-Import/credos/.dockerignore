@@ -1,4 +1,13 @@
 CREDOSExportFiles/**
 !CREDOSExportFiles/README.md
+UTMSExportFiles/**
+!UTMSExportFiles/README.md
 omock*.json
 *.tmp
+.env
+.env.*
+**/.env
+**/.env.*
+*.age
+**/*.age
+node_modules

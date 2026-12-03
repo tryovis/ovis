@@ -16,4 +16,4 @@ ENV FHIR_USERNAME=""
 ENV FHIR_PASSWORD=""
 ENV ICD10_FILTER=""
 
-CMD ["sh", "-c", "if [ -f \"$OVIS_OMOCK_FILE\" ]; then echo \"Detected external omock.json at $OVIS_OMOCK_FILE; skipping FHIR connectivity check and generation.\"; else echo \"Generating CCP omock.json from source (FHIR server: ${FHIR_SERVER_URL:-unset})...\" && python main.py; fi; if [ -f \"$OVIS_OMOCK_FILE\" ]; then OMOCK_TO_UPLOAD=\"$OVIS_OMOCK_FILE\"; else OMOCK_TO_UPLOAD=/shared/omock.json; fi; echo 'Uploading CCP omock.json to preprocessing service...' && i=0; until curl -sSf --noproxy ovis-backend-mongodb-data-preprocessing -X POST --data-binary @$OMOCK_TO_UPLOAD \"$OVIS_PREPROCESSOR_URL\" >/dev/null; do i=$((i+1)); if [ \"$i\" -ge 60 ]; then echo 'ERROR: Failed to upload CCP omock.json after 60 attempts'; exit 1; fi; echo \"Upload attempt $i failed; retrying in 2s...\"; sleep 2; done; echo 'CCP data imported (uploaded)'; tail -f /dev/null"]
+CMD ["sh", "./entrypoint.sh"]

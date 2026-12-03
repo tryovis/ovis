@@ -1,0 +1,178 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: {{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+  strategy:
+    type: Recreate  # Single-instance with a named volume; avoid parallel old/new pods
+  template:
+    metadata:
+      labels:
+        {{- include "ovis.selectorLabels" . | nindent 8 }}
+        app: {{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+      {{- with .Values.preprocessor.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- include "ovis.waitForMongo" (dict "root" . "image" .Values.preprocessor.image) | nindent 8 }}
+      containers:
+        - name: {{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+          image: "{{ .Values.preprocessor.image.registry }}/{{ .Values.preprocessor.image.repository }}:{{ .Values.preprocessor.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          # Persist uploaded input as well as the generated catalogue. The
+          # current preprocessing worker reads its legacy fixed input path.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              ln -sf /app/generated/omock.json /app/Preprocessing/omock.json
+              exec node ./Preprocessing/catalogue-service.mjs
+          ports:
+            - name: http
+              containerPort: 9000
+              protocol: TCP
+          env:
+            # static env vars
+            - name: CORS_ORIGIN
+              value: "*"
+            - name: DB
+              value: "onc_test"
+            - name: ADDRESS
+              value: "mongodb://ovis-backend-database-mongodb:27017"
+            - name: CATALOGUE_PATH
+              value: "/app/generated/ovis-catalogue.json"
+            - name: OMOCK_PATH
+              value: "/app/generated/omock.json"
+            - name: PREPROCESSOR_NODE_HEAP_MB
+              value: {{ .Values.preprocessor.nodeHeapMb | quote }}
+            # network env vars
+            - name: HTTP_PROXY
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: HTTPS_PROXY
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: NO_PROXY
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            - name: http_proxy
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: https_proxy
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: no_proxy
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            # application env vars
+            - name: OVIS_PREPROC_DECEASED_KEYWORDS
+              value: {{ .Values.preprocessor.env.DECEASED_KEYWORDS | quote }}
+            - name: OVIS_PREPROC_REZIDIV_PREFIXES
+              value: {{ .Values.preprocessor.env.REZIDIV_PREFIXES | quote }}
+            - name: OVIS_PREPROC_REZIDIV_CANONICAL
+              value: {{ .Values.preprocessor.env.REZIDIV_CANONICAL | quote }}
+            - name: OVIS_PREPROC_REZIDIV_LYMPH_STATES
+              value: {{ .Values.preprocessor.env.LYMPH_STATES | quote }}
+            - name: OVIS_PREPROC_PROGRESS_LABELS
+              value: {{ .Values.preprocessor.env.PROGRESS_LABELS | quote }}
+            - name: OVIS_PREPROC_COMPLETE_REMISSION_LABELS
+              value: {{ .Values.preprocessor.env.REMISSION_LABELS | quote }}
+            - name: OVIS_PREPROC_RCLASS_SUCCESS
+              value: {{ .Values.preprocessor.env.RCLASS_SUCCESS | quote }}
+            - name: OVIS_PREPROC_LOCAL_RSTATE_SUCCESS
+              value: {{ .Values.preprocessor.env.LOCAL_RSTATE_SUCCESS | quote }}
+            - name: OVIS_PREPROC_METASTASIS_PREFIXES
+              value: {{ .Values.preprocessor.env.METASTASIS_PREFIXES | quote }}
+            - name: OVIS_PREPROC_METASTASIS_SPREAD_VALUES
+              value: {{ .Values.preprocessor.env.METASTASIS_SPREAD_VALUES | quote }}
+            - name: OVIS_PREPROC_METASTASIS_STRAT_SYNCHRON
+              value: {{ .Values.preprocessor.env.METASTASIS_STRAT_SYNCHRON | quote }}
+            - name: OVIS_PREPROC_METASTASIS_STRAT_NONE
+              value: {{ .Values.preprocessor.env.METASTASIS_STRAT_NONE | quote }}
+            - name: OVIS_PREPROC_NULL_STUDY_PHASES
+              value: {{ .Values.preprocessor.env.NULL_STUDY_PHASES | quote }}
+            - name: OVIS_PREPROC_PREV_THERAPY_SURGERY
+              value: {{ .Values.preprocessor.env.PREV_THERAPY_SURGERY | quote }}
+            - name: OVIS_PREPROC_PREV_THERAPY_SYSTEMIC
+              value: {{ .Values.preprocessor.env.PREV_THERAPY_SYSTEMIC | quote }}
+            - name: OVIS_PREPROC_PREV_THERAPY_RADIATION
+              value: {{ .Values.preprocessor.env.PREV_THERAPY_RADIATION | quote }}
+            - name: OVIS_PREPROC_PREV_CONSULTATION_NUTRITION
+              value: {{ .Values.preprocessor.env.PREV_CONSULTATION_NUTRITION | quote }}
+            - name: OVIS_PREPROC_PREV_CONSULTATION_SOCIAL
+              value: {{ .Values.preprocessor.env.PREV_CONSULTATION_SOCIAL | quote }}
+            - name: OVIS_PREPROC_PREV_CONSULTATION_PSYCHO
+              value: {{ .Values.preprocessor.env.PREV_CONSULTATION_PSYCHO | quote }}
+            - name: OVIS_PREPROC_PREV_CONSULTATION_GENETIC
+              value: {{ .Values.preprocessor.env.PREV_CONSULTATION_GENETIC | quote }}
+            - name: OVIS_PREPROC_TUMORBOARD_PATTERN_PRAE
+              value: {{ .Values.preprocessor.env.TUMORBOARD_PATTERN_PRAE | quote }}
+            - name: OVIS_PREPROC_TUMORBOARD_PATTERN_POST
+              value: {{ .Values.preprocessor.env.TUMORBOARD_PATTERN_POST | quote }}
+            - name: OVIS_PREPROC_TUMORBOARD_PATTERN_MTB
+              value: {{ .Values.preprocessor.env.TUMORBOARD_PATTERN_MTB | quote }}
+            - name: OVIS_PREPROC_ECOG_PREFIX
+              value: {{ .Values.preprocessor.env.ECOG_PREFIX | quote }}
+            - name: OVIS_PREPROC_DISTRESS_TYPE
+              value: {{ .Values.preprocessor.env.DISTRESS_TYPE | quote }}
+            - name: OVIS_PREPROC_DISTRESS_POSITIVE_VALUES
+              value: {{ .Values.preprocessor.env.DISTRESS_POSITIVE_VALUES | quote }}
+          startupProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            timeoutSeconds: 5
+          # An import error must remain inspectable; do not restart on /health 503.
+          livenessProbe:
+            tcpSocket: {port: http}
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.preprocessor.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: catalogue-volume
+              mountPath: /app/generated
+      volumes:
+        - name: catalogue-volume
+          persistentVolumeClaim:
+            claimName: {{ include "ovis.fullname" . }}-catalogue
+      {{- with .Values.preprocessor.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.preprocessor.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.preprocessor.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ovis-backend-mongodb-data-preprocessing # hard coded in application code
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: {{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+spec:
+  selector:
+    app: {{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 9000
+      protocol: TCP
+  type: ClusterIP

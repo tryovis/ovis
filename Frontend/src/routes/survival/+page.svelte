@@ -24,7 +24,10 @@
        });
 </script>
 
-<div class:grid-container-survival="{!maximizeSurvivalKaplanMeierChart && !maximizeSurvivalCoxRegression && !maximizeSurvivalFollowUpAssessment }">
+<div
+  class="grid-container-survival"
+  class:maximized={maximizeSurvivalKaplanMeierChart || maximizeSurvivalCoxRegression || maximizeSurvivalFollowUpAssessment}
+>
   <div class="kaplan-meier-chart box_style box_level2" style="display: { !maximizeSurvivalCoxRegression && !maximizeSurvivalFollowUpAssessment  ? 'block' : 'none'}">
       <SurvivalKaplanMeierChart />
     </div>
@@ -61,6 +64,16 @@
 
     .follow-up {
         grid-area: follow-up;
+    }
+
+    .grid-container-survival.maximized {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        grid-template-areas: none;
+    }
+
+    .grid-container-survival.maximized > div {
+        grid-area: 1 / 1;
     }
 
     .kaplan-meier-chart,

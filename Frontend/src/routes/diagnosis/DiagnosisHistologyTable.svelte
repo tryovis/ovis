@@ -18,7 +18,9 @@
 		{ data: 'ICDO_Nu', header: 'N(u)', tooltip: $t('examinedLymphNodes'), ovis: false, ccp: true },
 		{ data: 'ICDO_sNb', header: 'sN(b)', tooltip: $t('positiveSentinelNodes'), ovis: false, ccp: true },
 		{ data: 'ICDO_sNu', header: 'sN(u)', tooltip: $t('examinedSentinelNodes'), ovis: false, ccp: true },
-		{ data: 'ICDO_mixedTumor', header: 'Mix', tooltip: $t('mixedTumor') }
+		{ data: 'ICDO_mixedTumor', header: 'Mix', tooltip: $t('mixedTumor') },
+		{ data: 'pathologyLocation', header: $t('pathologyLocationShort'), tooltip: $t('pathologyLocation'), ccp: false },
+		{ data: 'pathologyInstitute', header: $t('pathologyInstituteShort'), tooltip: $t('pathologyInstitute'), ccp: false },
 	];
 
 	let maximizeDiagnosisHistologyTable: boolean;

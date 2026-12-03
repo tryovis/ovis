@@ -70,6 +70,10 @@ const diagnosisCallback = callbacks(
 	['addItem'],
 	'getDiagnosisBarChartClickFilterTarget'
 );
+const diagnosisAxis = callbacks('./routes/diagnosis/DiagnosisBarChart.svelte', [
+	'requestedAbscissaKey'
+]);
+const diagnosisSlider = callbacks('./routes/diagnosis/DiagnosisBarChart.svelte', ['setSlider']);
 const studyCallback = callbacks(
 	'./routes/study/StudyPatientChart.svelte',
 	['addItem'],
@@ -94,6 +98,7 @@ function fields(restricted) {
 				field('ICD_ICD10Group', 'diagnosis', restricted ? [] : ['C30-C39']),
 				field('ICD_ICD10_3', 'diagnosis', restricted ? [] : ['C34', 'C32']),
 				field('grading_first', 'diagnosis', restricted ? [] : ['G2']),
+				field('previousTherapy_surgery', 'diagnosis', restricted ? [] : ['true', 'false']),
 				{
 					key: 'diagnosisDate',
 					name: 'Diagnosis date',
@@ -177,6 +182,75 @@ test('diagnosis categorical x-axis refines fixed C30-C39 to C34 immediately', ()
 	assert.equal(h.state.reloads, 1);
 	h.removeValue('ICD_ICD10_3', 'C34');
 	assert.deepEqual(h.query(), [[]]);
+});
+
+for (const [value, label, category, expectedKey] of [
+	['none', 'Gesamtkohorte', 'Total', null],
+	['none', 'Total cohort', 'Total', null],
+	['ICD_ICD10_3', 'Entität', 'C34', 'ICD_ICD10_3'],
+	['years', 'Jahre', '2026', 'diagnosisDate']
+]) {
+	test(`surgery click uses the current ${label} axis after switching from years`, () => {
+		const ctx = vm.createContext({
+			abscissaKey: 'diagnosisDate',
+			requestedSelectedAbscissa: { value, label }
+		});
+		diagnosisAxis.runInContext(ctx);
+		assert.equal(ctx.invoke, expectedKey);
+		for (const restricted of [false, true]) {
+			for (const status of ['true', 'false']) {
+				const h = clickDiagnosis({
+					restricted,
+					feature: 'previousTherapy_surgery',
+					label: status,
+					xKey: ctx.invoke,
+					category,
+					currentFilter: null
+				});
+				const row = h.query()[0].find(({ key }) => key === 'previousTherapy_surgery');
+				assert.equal(row.values[0].value, status);
+				assert.equal(h.state.reloads, 1);
+				assert.equal(
+					h.query()[0].some(({ key }) => key === 'diagnosisDate'),
+					value === 'years'
+				);
+			}
+		}
+	});
+}
+
+test('diagnosis slider renders a single cohort and clamps its range after filtering', () => {
+	const ranges = [];
+	const ctx = vm.createContext({
+		mounted: true,
+		selectedAbscissaChanged: false,
+		leftSlider: 2,
+		rightSlider: 10,
+		inputArray: { category: ['Total'] },
+		destroySlider() {},
+		slider: null,
+		minSliderLabel: '',
+		maxSliderLabel: '',
+		document: { getElementById: () => ({ noUiSlider: { on() {} } }) },
+		noUiSlider: {
+			create(_element, options) {
+				assert.ok(options.range.max > options.range.min, 'noUiSlider requires a nonempty range');
+				ranges.push(options);
+			}
+		}
+	});
+	diagnosisSlider.runInContext(ctx);
+	assert.equal(ctx.invoke(false), true);
+	assert.equal(ctx.leftSlider, 0);
+	assert.equal(ctx.rightSlider, 0);
+	assert.equal(ctx.minSliderLabel, 'Total');
+	ctx.inputArray = { category: ['2025', '2026'] };
+	ctx.leftSlider = 2;
+	ctx.rightSlider = 10;
+	assert.equal(ctx.invoke(false), true);
+	assert.equal(ctx.leftSlider, 1);
+	assert.equal(ctx.rightSlider, 1);
+	assert.equal(ranges.length, 1);
 });
 
 test('diagnosis categorical x-axis works with a different stratification and populated catalogue', () => {

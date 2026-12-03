@@ -79,7 +79,7 @@
 		if (value === 'nsclc') {
 			queryItem = {
 				id: 'Random generierte UUID',
-				key: 'nsclc',
+				key: 'sclc',
 				name: 'childCategorie.name',
 				type: 'EQUALS',
 				system: 'diagnosis',

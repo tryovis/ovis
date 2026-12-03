@@ -1,0 +1,11 @@
+# Used only with "compose config". Compose resolves .env quoting and interpolation.
+services:
+  settings:
+    image: ovis-init:${OVIS_IMPORT_MODE:-demo}-${OVIS_IMPORT_CREDENTIAL_MODE:-env-file}
+    environment:
+      # Some Compose versions escape literal dollars when serializing config.
+      OVIS_LITERAL_DOLLAR: "$$"
+      ONKOSTAR_DB_USER: ${ONKOSTAR_DB_USER:-}
+      ONKOSTAR_DB_PASSWORD: ${ONKOSTAR_DB_PASSWORD:-}
+      UTMS_DB_USER: ${UTMS_DB_USER:-}
+      UTMS_DB_PASSWORD: ${UTMS_DB_PASSWORD:-}

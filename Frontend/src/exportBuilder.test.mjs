@@ -361,6 +361,7 @@ test('chronology metadata uses each dataset own date and excludes undated patien
 		progress: 'progressOccurrenceDate',
 		metastasis: 'metastasisDate',
 		tumorBoard: 'tumorBoardOccurrenceDate',
+		dnpm: 'dnpmOccurrenceDate',
 		consultation: 'consultationOccurrenceDate',
 		status: 'statusOccurrenceDate',
 		molecularMarker: 'molecularMarkerOccurrenceDate',

@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { Chart, registerables } from 'chart.js';
+	import { get } from 'svelte/store';
+	import { addChartQueryItem } from '../tableFilterItems';
+	import { reloadOnly } from '../store/reloadStore';
+	import { copyFilterValue } from '$lib/copy-filter-value';
 	import { getTimeChart } from '../graphQl/gql-generic.js';
 	import 'chartjs-adapter-moment';
 	import noUiSlider from 'nouislider';
@@ -13,8 +17,10 @@
 	import type { LensDataPasser } from '@samply/lens';
 	import { filterActiveStore } from '../store/filterActiveStore.js';
 	import { addUserFilter } from '../components/UserFilter';
+	import { withFixedFilter } from '../graphQl/scoped-filter';
 	import { iconPath } from '$lib/path-utils';
 	import { responsiveChartFontSize, responsiveLegendLabels } from '$lib/responsiveChartSizing';
+	import { subscribeFilterRefresh } from '../store/reloadStore';
 
 	export let aspectRatioMin: number;
 	export let dropdownObject: { label: string; value: string }[];
@@ -26,6 +32,7 @@
 	export let selectedEventType = 'all';
 	export let maxStoreValue = false;
 	export let collection: string;
+	export let fixedFilter: string | null = null;
 	export let showLogarithmStoreValue = false;
 
 	Chart.register(...registerables);
@@ -51,6 +58,7 @@
 	let showEmptyIcon = false;
 	let requestSeq = 0;
 	let lastQueryKey = '';
+	let unsubscribeFilterRefresh: (() => void) | undefined;
 
 	let aspectRatioMax = 2.3;
 	let aspectRatio = aspectRatioMin;
@@ -102,11 +110,14 @@
 
 		isMounted = true;
 		await reloadChartData();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(reloadChartData);
 	});
 
 	onDestroy(() => {
 		unsubscribeFilterActive();
 		unsubscribeUser();
+		unsubscribeFilterRefresh?.();
+		requestSeq += 1;
 		destroySlider();
 		chartInstance?.destroy();
 		chartInstance = null;
@@ -116,6 +127,7 @@
 	$: if (isMounted) {
 		const queryKey = JSON.stringify({
 			collection,
+			fixedFilter,
 			initialDropdownValue,
 			selectedEventType,
 			selectedTimeType,
@@ -175,13 +187,13 @@
 	}
 
 	async function buildFilter() {
-		let currentFilter = filter;
+		let currentFilter = JSON.stringify({ operand: 'OR', children: [] });
 
 		if (filterActive && dataPasser) {
 			currentFilter = JSON.stringify(dataPasser.getAstAPI());
 		}
 
-		return JSON.stringify(await addUserFilter(JSON.parse(currentFilter)));
+		return withFixedFilter(JSON.stringify(await addUserFilter(JSON.parse(currentFilter))), fixedFilter) ?? '';
 	}
 
 	async function reloadChartData() {
@@ -193,7 +205,7 @@
 		splitTimeDropdown();
 		filter = await buildFilter();
 		const requestContext = { filterActive: true, filter, selection: {
-			collection, grouping: initialDropdownValue, datediff: initialDatediff,
+			collection, fixedFilter, grouping: initialDropdownValue, datediff: initialDatediff,
 			eventType: selectedEventType, timeUnit: initialTimeUnit
 		} };
 
@@ -287,7 +299,8 @@
 		destroySlider();
 
 		slider = document.getElementById('slider-round') as any;
-		if (!slider) return;
+		// A single time bucket has no range to zoom; noUiSlider rejects equal bounds.
+		if (!slider || minDate === maxDate) return;
 
 		noUiSlider.create(slider, {
 			start: [leftSlider, rightSlider],
@@ -364,6 +377,7 @@
 
 				dataset = {
 					label: item.label,
+					filterValue: item.label,
 					data: [],
 					backgroundColor: color,
 					hoverBackgroundColor: hoverColorPalette[colorIndex],
@@ -396,6 +410,7 @@
 
 				datasets.push({
 					label: ` Median: ${label}`,
+					filterValue: label,
 					data: [
 						{ x: medianDate, y: 1 },
 						{ x: medianDate, y: maxY }
@@ -471,7 +486,20 @@
 			},
 			plugins: {
 				legend: {
-					labels: responsiveLegendLabels()
+					labels: responsiveLegendLabels(),
+					onClick: (_event, legendItem, legend) => {
+						if (updating || legendItem.datasetIndex == null) return;
+						const value = legend.chart.data.datasets[legendItem.datasetIndex]?.filterValue;
+						if (typeof value !== 'string') return;
+						addChartQueryItem(dataPasser, {
+							id: '-', key: initialDropdownValue,
+							name: `${collection}:${initialDropdownValue}:EQUALS`,
+							type: 'EQUALS', system: collection,
+							values: [{ name: value, value: value === '-' ? null : value, queryBindId: '-' }]
+						}, get(userStore).currentFilter);
+						void copyFilterValue(value);
+						reloadOnly();
+					}
 				},
 				tooltip: {
 					callbacks: {

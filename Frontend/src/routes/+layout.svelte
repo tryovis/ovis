@@ -7,6 +7,8 @@
   import ExportConfirmation from '../components/ExportConfirmation.svelte';
   import { initializeExportAuditing } from '$lib/export-audit-browser';
   import { onMount, onDestroy, setContext } from 'svelte';
+  import { preloadCode } from '$app/navigation';
+  import { page } from '$app/stores';
   import { CATALOGUE_CONTEXT, type CatalogueReader } from '$lib/catalogue-context';
   import { getUser, updateUser } from '../graphQl/gql-userManagement';
   import { getLastMetaData } from '../graphQl/gql-generic';
@@ -14,7 +16,7 @@
   import { userStore } from '../store/userStore';
   import { toastStore } from '../store/toastStore';
   import { t, locale } from "../store/languageStore";
-  import { reloadStore, reloadOnly } from '../store/reloadStore';
+  import { installLensQueryRefreshBridge } from '../store/reloadStore';
   import { filterActiveStore } from '../store/filterActiveStore.js';
   import { datePickerStore } from '../store/datePickerStore';
   import { numberPickerStore } from '../store/numberPickerStore';
@@ -33,7 +35,6 @@
   import { applyChartDisplayPreferences } from '../store/configStore.js';
   import { resolveChartDisplayPreferences } from '../store/chartDisplayPreferences.js';
   import { flushUsageEvents, stopUsageTracking, trackUsageEvent } from '$lib/usage-tracking';
-  import { initChartThemeSync } from '$lib/chartTheme';
   import {
     applyUserAppearance,
     loadPlatformConfiguration,
@@ -69,6 +70,7 @@
   let primaryColor: string = '#0d6efd'; // Fallback
   let unsubscribeUserStore: (() => void) | undefined;
   let cleanupChartThemeSync: (() => void) | undefined;
+  let disconnectLensQueryRefresh: (() => void) | undefined;
 
   function applyLinkColorToRoot() {
     if (typeof document !== 'undefined' && primaryColor) {
@@ -120,8 +122,9 @@
 
 
   let currentUser: any;
-  let currentUserDB: any;
   let isInitializing = true;
+  let sessionGeneration = 0;
+  let sessionLoadFailed = false;
   const lastUpdate = createLastDataUpdate({
     isAuthenticated: () => get(authStore),
     currentUser: () => get(userStore).currentUser,
@@ -222,6 +225,7 @@
   );
   onMount(async () => {
     filterTrackingStartedAt = Date.now();
+    disconnectLensQueryRefresh = installLensQueryRefreshBridge();
     updateMobileLayout();
     window.addEventListener('resize', scheduleMobileLayoutUpdate);
     window.addEventListener('orientationchange', scheduleMobileLayoutUpdate);
@@ -237,7 +241,6 @@
       applyLinkColorToRoot();
     });
     applyLinkColorToRoot();
-    cleanupChartThemeSync = initChartThemeSync();
     // --------------------------------------------------------
 
     try {
@@ -266,8 +269,10 @@
     }
   });
 
-  authStore.subscribe(async (authValue) => {
+  const unsubscribeAuth = authStore.subscribe(async (authValue) => {
     if (!authValue) {
+      sessionGeneration++;
+      sessionLoadFailed = false;
       catalogueData = [];
       catalogueJSON = Promise.resolve('[]');
       lastCatalogueRevision = null;
@@ -315,68 +320,60 @@
   }
 
   async function runInitLogic() {
-
+    const generation = ++sessionGeneration;
+    sessionLoadFailed = false;
     sessionStartTime = Date.now();
-
-    // Both requests require an established session, including after a fresh login.
-    await Promise.all([loadCatalogue(), lastUpdate.refresh()]);
-
-    const storeValue = get(userStore);
-    currentUser = storeValue.currentUser;
-
-    if (storeValue.currentRole === 'demo' && !currentUser) {
-      storeLoaded = true;
-      return;
-    }
-
-    console.log("currentUser", currentUser);
-
-    let userData = await getUser(null, 1000);
-    currentUserDB = userData.find((u: any) => u._id === currentUser);
-    if (!currentUserDB) {
-      tokenService.handleLogout();
-      return;
-    }
-    console.log("currentUserDB", currentUserDB);
-
-    const chartPreferences = resolveChartDisplayPreferences(currentUserDB);
-    document.body.classList.toggle('dark-mode', currentUserDB.darkMode);
-    applyChartDisplayPreferences(chartPreferences);
-    userStore.update((user) => ({
-      ...user,
-      chartShowTop5: chartPreferences.showTop5,
-      chartHideNullValues: chartPreferences.hideNullValues
-    }));
-    applyUserAppearance(currentUserDB, get(platformConfigStore));
-
-    const refreshedUser = get(userStore);
-    localStorage.setItem('loggedInUser', JSON.stringify(refreshedUser));
-
-    if (!currentUserDB.firstLogin) {
-      let input = { firstLogin: Date.now(), lastLogin: Date.now() };
-      await updateUser(currentUser, input);
-    } else {
-      let input = { lastLogin: Date.now() };
-      await updateUser(currentUser, input);
-    }
-    document.body.classList.toggle('dark-mode', currentUserDB.darkMode);
-    storeLoaded = true;
+    const { currentUser: userId, currentRole } = get(userStore);
+    const isAnonymousDemo = currentRole === 'demo' && !userId;
+    void lastUpdate.refresh();
 
     try {
-      if (currentUser) startUpdateTimer();
-    } catch (error) {
-      console.error('Error during runInitLogic:', error);
-    }
+      const [, users, chartTheme] = await Promise.all([
+        loadCatalogue(),
+        isAnonymousDemo ? [] : getUser(null, 1000),
+        import('$lib/chartTheme'),
+        $page.route.id === '/' ? preloadCode('/patient-cohort') : undefined
+      ]);
+      if (generation !== sessionGeneration) return;
+      cleanupChartThemeSync ??= chartTheme.initChartThemeSync();
+      currentUser = userId;
+      if (isAnonymousDemo) {
+        storeLoaded = true;
+        return;
+      }
 
-    if (typeof document !== 'undefined') {
+      const currentUserDB = users.find((user) => user._id === userId);
+      if (!currentUserDB) {
+        tokenService.handleLogout();
+        return;
+      }
+
+      const chartPreferences = resolveChartDisplayPreferences(currentUserDB);
       document.body.classList.toggle('dark-mode', currentUserDB.darkMode);
+      applyChartDisplayPreferences(chartPreferences);
+      userStore.update((user) => ({
+        ...user,
+        chartShowTop5: chartPreferences.showTop5,
+        chartHideNullValues: chartPreferences.hideNullValues
+      }));
+      applyUserAppearance(currentUserDB, get(platformConfigStore));
+      localStorage.setItem('loggedInUser', JSON.stringify(get(userStore)));
+
+      const lastLogin = Date.now();
+      void updateUser(userId, currentUserDB.firstLogin ? { lastLogin } : { firstLogin: lastLogin, lastLogin })
+        .catch((error) => console.error('Failed to record login time:', error));
+      storeLoaded = true;
+      startUpdateTimer();
       document.addEventListener('mousemove', resetInactivityTimer);
       document.addEventListener('keydown', resetInactivityTimer);
       document.addEventListener('click', resetInactivityTimer);
       resetInactivityTimer();
+    } catch (error) {
+      if (generation !== sessionGeneration) return;
+      sessionLoadFailed = true;
+      console.error('Failed to initialize the session:', error);
     }
-
-}
+  }
 
 
 
@@ -396,6 +393,8 @@ function startUpdateTimer() {
 }
 
   onDestroy(async () => {
+    sessionGeneration++;
+    unsubscribeAuth();
     lastUpdate.clear();
     clearInterval(updateInterval);
     clearTimeout(inactivityTimer);
@@ -412,6 +411,8 @@ function startUpdateTimer() {
       cleanupChartThemeSync();
       cleanupChartThemeSync = undefined;
     }
+    disconnectLensQueryRefresh?.();
+    disconnectLensQueryRefresh = undefined;
     // --------------------------------------------
 
     if (typeof document !== 'undefined') {
@@ -478,6 +479,9 @@ function startUpdateTimer() {
 }
 
 </script>
+<svelte:head>
+  <link rel="preload" as="image" href={loadingIcon} />
+</svelte:head>
 <ExportConfirmation />
 {#if showMobilePortraitHint && storeLoaded}
   <div class="mobile-orientation-hint" role="status" aria-live="polite">
@@ -496,8 +500,13 @@ function startUpdateTimer() {
     </div>
   </div>
 {/if}
-{#if isInitializing}
-  <div class="initializing-spinner-container" role="status" aria-label="Loading">
+{#if sessionLoadFailed && $authStore}
+  <div class="initializing-spinner-container startup-error">
+    <span role="alert">{$t('sessionLoadFailed')}</span>
+    <button type="button" on:click={runInitLogic}>{$t('retryLoading')}</button>
+  </div>
+{:else if isInitializing || ($authStore && !storeLoaded)}
+  <div class="initializing-spinner-container" role="status" aria-label={$t('loadingContent')}>
     <img
       class="bigSpinner initializing-spinner"
       id="spinner"
@@ -534,21 +543,11 @@ function startUpdateTimer() {
           <Quicktools />
         </div>
         <div class="menubar box_style box_level1">
-          {#if $reloadStore && filterActive}
           <Menubar />
-        {/if}
-        {#if !filterActive}
-        <Menubar />
-        {/if}
 
         </div>
         <div class="content-view box_style box_level1">
-          {#if $reloadStore && filterActive}
-            <slot />
-          {/if}
-          {#if !filterActive}
-             <slot />
-          {/if}
+          <slot />
         </div>
 
       </div>
@@ -632,6 +631,17 @@ function startUpdateTimer() {
 
   .initializing-spinner {
     max-width: 7rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #spinner.initializing-spinner {
+      animation: none;
+    }
+  }
+
+  .startup-error {
+    flex-direction: column;
+    gap: 1rem;
   }
 
   .toast {

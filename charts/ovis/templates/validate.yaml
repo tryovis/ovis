@@ -1,0 +1,27 @@
+{{- if ne .Values.apollo.env.PUBLIC_LOGIN_ENABLED .Values.frontend.env.PUBLIC_LOGIN_ENABLED -}}
+{{- fail "apollo.env.PUBLIC_LOGIN_ENABLED and frontend.env.PUBLIC_LOGIN_ENABLED must match" -}}
+{{- end -}}
+{{- if and (eq .Values.frontend.env.PUBLIC_LOGIN_ENABLED "true") (not .Values.auth.enabled) -}}
+{{- fail "Login requires auth.enabled; the frontend uses the Express authentication adapter" -}}
+{{- end -}}
+{{- if and (ne .Values.import.importMode "demo") (ne .Values.apollo.env.PUBLIC_LOGIN_ENABLED "true") -}}
+{{- fail "Non-demo imports require PUBLIC_LOGIN_ENABLED=true in Apollo and frontend" -}}
+{{- end -}}
+{{- if ne .Values.apollo.env.DB "onc_test" -}}
+{{- fail "The current OVIS initialization and preprocessor require apollo.env.DB=onc_test" -}}
+{{- end -}}
+{{- if ne .Values.frontend.env.OVIS_PUBLIC_BASE_PATH "" -}}
+{{- fail "This chart currently supports root-path frontend images (OVIS_PUBLIC_BASE_PATH must be empty)" -}}
+{{- end -}}
+{{- $claims := dict -}}
+{{- range .Values.persistence -}}
+{{- $_ := set $claims .name true -}}
+{{- end -}}
+{{- if not (hasKey $claims "catalogue") -}}
+{{- fail "persistence must include the catalogue claim" -}}
+{{- end -}}
+{{- if and .Values.import.enabled (ne .Values.import.importMode "demo") -}}
+{{- if or (not (hasKey $claims "credos-exports")) (not (hasKey $claims "utms-exports")) -}}
+{{- fail "Non-demo adapters need credos-exports and utms-exports in persistence, plus site-specific importer configuration" -}}
+{{- end -}}
+{{- end -}}

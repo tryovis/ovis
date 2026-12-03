@@ -50,6 +50,9 @@ const useWuerzburgTumorBoard =
 const tumorBoard = await readSql(
 	useWuerzburgTumorBoard ? 'tumorBoardWuerzburg.sql' : 'tumorBoard.sql'
 );
+const dnpmEnabled = process.env.OVIS_DNPM_ENABLED?.trim().toLowerCase() === 'true';
+// Do not even load/query DNPM tables on installations without the module.
+const dnpm = dnpmEnabled ? await readSql('dnpm.sql') : null;
 
 export const states = {
 	patient,
@@ -65,5 +68,6 @@ export const states = {
 	metastasis,
 	status,
 	histology,
-	tumorBoard
+	tumorBoard,
+	...(dnpmEnabled ? { dnpm } : {})
 };

@@ -1,0 +1,424 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "apollo": {
+      "type": "object",
+      "required": [
+        "image",
+        "env",
+        "resources"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "properties": {
+            "PUBLIC_LOGIN_ENABLED": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        },
+        "resources": {
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "required": [
+        "image",
+        "env",
+        "resources"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "properties": {
+            "PUBLIC_LOGIN_ENABLED": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        },
+        "resources": {
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "frontend": {
+      "type": "object",
+      "required": [
+        "image",
+        "env",
+        "resources"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "properties": {
+            "PUBLIC_LOGIN_ENABLED": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        },
+        "resources": {
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "service": {
+          "type": "object",
+          "properties": {
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "type": {
+              "enum": [
+                "ClusterIP",
+                "NodePort",
+                "LoadBalancer"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "import": {
+      "type": "object",
+      "required": [
+        "image",
+        "env",
+        "resources"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "properties": {
+            "PUBLIC_LOGIN_ENABLED": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        },
+        "resources": {
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "importMode": {
+          "enum": [
+            "demo",
+            "ccp",
+            "onkostar",
+            "credos"
+          ]
+        },
+        "extraEnv": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "extraEnvFrom": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "preprocessor": {
+      "type": "object",
+      "required": [
+        "image",
+        "env",
+        "resources"
+      ],
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "properties": {
+            "PUBLIC_LOGIN_ENABLED": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        },
+        "resources": {
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "nodeHeapMb": {
+          "type": "integer",
+          "minimum": 128
+        }
+      }
+    },
+    "cox": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        }
+      }
+    },
+    "mongodb": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicaCount": {
+          "type": "integer",
+          "enum": [
+            1
+          ]
+        },
+        "rootUsername": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.@-]+$"
+        },
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "service": {
+          "type": "object",
+          "properties": {
+            "port": {
+              "const": 27017
+            }
+          }
+        },
+        "persistence": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "$ref": "#/definitions/persistence"
+            },
+            "configdb": {
+              "$ref": "#/definitions/persistence"
+            }
+          }
+        }
+      }
+    },
+    "publicOrigin": {
+      "type": "string",
+      "pattern": "^https?://(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\\[[0-9A-Fa-f:]+\\])(?::[0-9]{1,5})?$"
+    },
+    "fullnameOverride": {
+      "type": "string",
+      "maxLength": 35,
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+    },
+    "imagePullPolicy": {
+      "enum": [
+        "Always",
+        "IfNotPresent",
+        "Never"
+      ]
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "keycloak": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "realm": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+        },
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "credentialsSecret": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "postgresql": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "$ref": "#/definitions/image"
+            }
+          }
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/definitions/image"
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "persistence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size": {
+            "type": "string",
+            "minLength": 1
+          },
+          "storageClass": {
+            "type": "string"
+          },
+          "accessModes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "enum": [
+                "ReadWriteOnce",
+                "ReadWriteMany",
+                "ReadOnlyMany",
+                "ReadWriteOncePod"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "image": {
+      "type": "object",
+      "required": [
+        "registry",
+        "repository",
+        "tag"
+      ],
+      "properties": {
+        "registry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "size",
+        "storageClass"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "size": {
+          "type": "string",
+          "minLength": 1
+        },
+        "storageClass": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

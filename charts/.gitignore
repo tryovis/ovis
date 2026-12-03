@@ -1,0 +1,6 @@
+*.tgz
+rendered*.yaml
+values-private*.yaml
+values-local*.yaml
+__pycache__/
+.venv/

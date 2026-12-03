@@ -1,0 +1,9 @@
+.env
+.env.*
+**/.env
+**/.env.*
+*.age
+**/*.age
+node_modules
+UTMSData/**
+!UTMSData/README.md

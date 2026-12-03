@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
+import { cleanProcessedSources } from '../import-common/sourceFiles.mjs';
 
 const file = process.env.OMOCK_TO_UPLOAD;
 const url = process.env.OVIS_PREPROCESSOR_URL;
@@ -28,6 +29,7 @@ if (!fileStat.isFile() || fileStat.size === 0) {
   process.exit(1);
 }
 
+let uploaded;
 for (let attempt = 1; attempt <= 60; attempt += 1) {
   try {
     const response = await fetch(url, {
@@ -42,7 +44,8 @@ for (let attempt = 1; attempt <= 60; attempt += 1) {
 
     if (response.ok) {
       console.log('ONKOSTAR omock.json uploaded');
-      process.exit(0);
+      uploaded = response;
+      break;
     }
 
     console.error(`Upload attempt ${attempt} failed: HTTP ${response.status}`);
@@ -53,5 +56,8 @@ for (let attempt = 1; attempt <= 60; attempt += 1) {
   await new Promise((resolve) => setTimeout(resolve, 2000));
 }
 
-console.error('ERROR: Failed to upload ONKOSTAR omock.json after 60 attempts');
-process.exit(1);
+if (!uploaded) {
+  console.error('ERROR: Failed to upload ONKOSTAR omock.json after 60 attempts');
+  process.exit(1);
+}
+await cleanProcessedSources(uploaded, url);

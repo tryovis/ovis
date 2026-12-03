@@ -1,5 +1,6 @@
 # Ensure shell scripts always have Unix line endings
 *.sh text eol=lf
+Setup/Import/credentials.py text eol=lf
 
 # Ensure Dockerfiles always have Unix line endings
 Dockerfile text eol=lf

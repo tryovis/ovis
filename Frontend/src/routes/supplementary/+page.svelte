@@ -25,7 +25,11 @@
   </script>
   
   
-    <div class:grid-container-progress="{!maximizeSupplementaryChart && !maximizeSupplementaryTable}">
+    <div
+      class="maximizable-page-layout"
+      class:grid-container-progress="{!maximizeSupplementaryChart && !maximizeSupplementaryTable}"
+      class:maximized-page-layout="{maximizeSupplementaryChart || maximizeSupplementaryTable}"
+    >
       <div class="table-chart box_style box_level2" style="display: {!maximizeSupplementaryChart ? 'block' : 'none'}">
         <SupplementaryTable />
       </div>

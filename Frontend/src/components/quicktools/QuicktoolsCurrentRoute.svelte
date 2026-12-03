@@ -53,6 +53,7 @@
     { path: '/therapy', text: $t("therapies"), icon: therapyGeneralIcon },
     { path: '/progress', text: 'Time-Lines &rarr; '+ $t("progress"), icon: progresIcon  },
     { path: '/tumorboard', text: 'Time-Lines &rarr; '+$t("tumorboards"), icon: tumorboardIcon },
+    { path: '/dnpm', text: 'Time-Lines &rarr; '+$t("extendedMtbInformation"), icon: molecularMarkerIcon },
     { path: '/consultation', text: 'Time-Lines &rarr; ' +$t("consultations"), icon: consultationIcon },
     { path: '/status', text: 'Time-Lines &rarr; ' +$t("patientStatus"), icon: statusIcon },
     { path: '/survival', text: 'Survival', icon: survivalIcon },

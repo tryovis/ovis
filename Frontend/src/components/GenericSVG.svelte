@@ -12,7 +12,7 @@
 	import { get } from 'svelte/store';
 	import { t } from '../store/languageStore';
 	import type { LensDataPasser } from '@samply/lens';
-	import { reloadOnly } from '../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../store/reloadStore';
 	import { filterActiveStore } from '../store/filterActiveStore.js';
 	import { addUserFilter } from '../components/UserFilter';
 	import { tick } from 'svelte';
@@ -120,13 +120,24 @@
 		await loadDataForTableOnly(token);
 		if (token !== loadToken) return;
 		mounted = true;
+		unsubscribeFilterRefresh = subscribeFilterRefresh(refreshSvgData);
 		await tick();
 
 		// SVG selbst lädt danach über on:load
 		setMaxLevel();
 	});
 
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	async function refreshSvgData() {
+		const token = ++loadToken;
+		const activeFilter = filterActive ? dataPasser.getAstAPI() : { operand: 'OR', children: [] };
+		const nextFilter = JSON.stringify(await addUserFilter(activeFilter));
+		if (token !== loadToken) return;
+		filter = nextFilter;
+		await loadInlineSvg(currentSVG);
+	}
 	onDestroy(() => {
+		unsubscribeFilterRefresh?.();
 		loadToken++;
 		mapTable?.destroy();
 	});
@@ -949,24 +960,19 @@
 
 	function handleMaximized(event: { detail: { headlineMaximize: boolean } }) {
 		maxStoreValue = event.detail.headlineMaximize;
-		maximize();
+		dispatch('maximized', { maxStoreValue, headlineMaximize: maxStoreValue });
 
 		setTimeout(() => {
 			if (maxStoreValue) {
 				currentSVGWidth = maxSVGWidth;
 				currentSVGHeight = maxSVGHeight;
-				changeRowCount(mapTable, tableShownRowsMax);
+				if (mapTable) changeRowCount(mapTable, tableShownRowsMax);
 			} else {
 				currentSVGWidth = SVGWidth;
 				currentSVGHeight = SVGHeight;
-				changeRowCount(mapTable, tableShownRowsMin);
+				if (mapTable) changeRowCount(mapTable, tableShownRowsMin);
 			}
 		}, 0);
-	}
-
-	function maximize() {
-		maxStoreValue = !maxStoreValue;
-		dispatch('maximized', { maxStoreValue });
 	}
 
 	function handleChartToggled(event: { detail: { headlineShowChart: boolean } }) {

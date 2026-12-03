@@ -3,7 +3,7 @@
 	import Headline from '../../components/Headline.svelte';
 	import { Chart, registerables } from 'chart.js';
 	import type { ChartConfiguration } from 'chart.js';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { getPatientCohortAgeChart } from '../../graphQl/gql-patient-cohort';
 	import { createTable, changeRowCount } from '../../tableBuilder';
 	import { maxStore } from '../../store/maxStore';
@@ -15,7 +15,7 @@
 	import { configStore } from '../../store/configStore'; // ConfigStore importieren
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import { addUserFilter } from '../../components/UserFilter';
-	import { reloadOnly } from '../../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../../store/reloadStore';
 	import { addChartQueryItem } from '../../tableFilterItems';
 	import { copyFilterValue } from '$lib/copy-filter-value';
 	import type { AggregatedValue } from '../../types/query';
@@ -37,6 +37,8 @@
 	});
 
 	let dataPasser: LensDataPasser;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let requestGeneration = 0;
 
 	let primaryColor: string;
 	let colorPalette: string[];
@@ -115,34 +117,46 @@
 
 	let filter = JSON.stringify({ operand: 'OR', children: [] });
 
+	async function loadAgeData() {
+		const generation = ++requestGeneration;
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
+		if (filterActive) {
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
+		}
+		activeFilter = JSON.stringify(await addUserFilter(JSON.parse(activeFilter)));
+		const result = await getPatientCohortAgeChart(activeFilter);
+		if (generation !== requestGeneration) return;
+
+		filter = activeFilter;
+		inputArray = result.map((item) => ({
+			x: item.ageAtDiagnosis,
+			y: item.count
+		}));
+		tableData = result;
+		patientCohortAgeTable = createTable(
+			'diagnosis',
+			dataPasser,
+			'patientCohortAgeChart',
+			tableData,
+			columns,
+			tableShownRows,
+			sortingIndex
+		);
+	}
+
 	onMount(async () => {
 		await import('@samply/lens');
+		if (isCCP) aspectRatio = 2.3;
+		await loadAgeData();
+		mounted = true;
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadAgeData);
+	});
 
-		if (filterActive) {
-			filter = JSON.stringify(dataPasser.getAstAPI());
-		}
-		if (isCCP) {
-			aspectRatio = 2.3;
-		}
-		filter = JSON.stringify(await addUserFilter(JSON.parse(filter)));
-		console.log('USER FILTER ADDED', filter);
-		getPatientCohortAgeChart(filter).then((result) => {
-			inputArray = result.map((item) => ({
-				x: item.ageAtDiagnosis,
-				y: item.count
-			}));
-			tableData = result;
-			patientCohortAgeTable = createTable(
-				'diagnosis',
-				dataPasser,
-				'patientCohortAgeChart',
-				tableData,
-				columns,
-				tableShownRows,
-				sortingIndex
-			);
-			mounted = true;
-		});
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterRefresh?.();
+		chartInstance?.destroy();
+		patientCohortAgeTable?.destroy?.();
 	});
 
 	$: {

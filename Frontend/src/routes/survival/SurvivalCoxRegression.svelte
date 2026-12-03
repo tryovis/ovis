@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
+	let unsubscribeFilterRefresh: (() => void) | undefined;
 	import type { ExportContext } from '$lib/export-context';
 	let exportContext: ExportContext = {};
 	import { Chart, registerables, type ChartConfiguration, type Plugin } from 'chart.js';
@@ -118,10 +120,12 @@
 		await import('@samply/lens');
 		await tick();
 		mounted = true;
+		unsubscribeFilterRefresh = subscribeFilterRefresh(runModel);
 		await runModel();
 	});
 
 	onDestroy(() => {
+		unsubscribeFilterRefresh?.();
 		mounted = false;
 		requestId += 1;
 		modelController?.abort();

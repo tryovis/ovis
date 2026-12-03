@@ -17,7 +17,7 @@
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import { t } from '../../store/languageStore';
 	import { maxStore } from '../../store/maxStore';
-	import { reloadOnly } from '../../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../../store/reloadStore';
 	import { userStore } from '../../store/userStore';
 	import { addChartQueryItem } from '../../tableFilterItems';
 	import { copyFilterValue } from '$lib/copy-filter-value';
@@ -109,6 +109,7 @@
 		await tick();
 		if (destroyed) return;
 		mounted = true;
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadStudyData);
 		await loadStudyData();
 	});
 
@@ -235,7 +236,9 @@
 		maxSliderLabel = sliderMaxValue - rightSlider + 1;
 	}
 
+	let unsubscribeFilterRefresh: (() => void) | undefined;
 	onDestroy(() => {
+		unsubscribeFilterRefresh?.();
 		destroyed = true;
 		mounted = false;
 		studyRequest.invalidate();

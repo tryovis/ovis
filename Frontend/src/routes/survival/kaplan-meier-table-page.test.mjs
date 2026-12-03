@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after } from 'node:test';
 
 import { build } from 'esbuild';
 
-const outfile = '/tmp/ovis-kaplan-meier-table-page-test.mjs';
+const directory = mkdtempSync(path.join(tmpdir(), 'ovis-test-'));
+after(() => rmSync(directory, { recursive: true, force: true }));
+const outfile = path.join(directory, 'ovis-kaplan-meier-table-page-test.mjs');
 
 await build({
 	entryPoints: ['Frontend/src/routes/survival/kaplan-meier-table-page.ts'],

@@ -4,7 +4,7 @@
 <svg
    width="800"
    height="420"
-   viewBox="0 0 211.66667 111.125"
+   viewBox="0 0 800 420"
    id="svg2"
    version="1.1"
    inkscape:version="1.2.2 (732a01da63, 2022-12-09)"
@@ -1841,7 +1841,8 @@
       </cc:Work>
     </rdf:RDF>
   </metadata>
-  <g
+  <g id="bodymap-artwork" transform="translate(0,0.00000331) scale(3.7795275)">
+<g
      inkscape:label="Laag 1"
      inkscape:groupmode="layer"
      id="layer1"
@@ -4773,5 +4774,6 @@
        inkscape:connector-curvature="0"
        inkscape:label="#path4472"
        sodipodi:nodetypes="ccc" />
+  </g>
   </g>
 </svg>

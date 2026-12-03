@@ -41,6 +41,8 @@ type DiagnosisBarChartResult = {
         ICDO_histologyCodeText
         ICDO_grading
         ICDO_source
+        pathologyInstitute
+        pathologyLocation
         ICDO_histologyDate
         ICDO_Nb
         ICDO_Nu

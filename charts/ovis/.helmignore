@@ -1,0 +1,4 @@
+.git/
+*.tgz
+values-private*.yaml
+values-local*.yaml

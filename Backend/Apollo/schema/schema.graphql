@@ -11,6 +11,7 @@ module.exports = `#graphql
         diagnosis
         metastasis
         tumorBoard
+        dnpm
         diagnostic
         followUp
         status
@@ -52,8 +53,12 @@ module.exports = `#graphql
         _id: String
         tumorID: String
         patID: String
+        icd10: String
+        histology: String
         tumorBoardDaysSinceDiagnosis: Int
         recommendation: String
+        originalRecommendation: String
+        dnpmMolecularReportDates: String
         referrer: String
         humanGeneticConsultation: String
         pathologyReport: String
@@ -64,6 +69,13 @@ module.exports = `#graphql
         targetabilityAndTargeting: String
         freeTextsAndRemarks: String
         molecularCounseling: String
+        dnpmTargetFound: String
+        organizationalUnit: String
+        dnpmHumanGeneticRecommendation: String
+        dnpmMvFirstConsentDate: Float
+        dnpmMvConsentStatus: String
+        dnpmCoverageVersion: Int
+        dnpmMissingFields: [String!]
     }
 
     input iFilter {

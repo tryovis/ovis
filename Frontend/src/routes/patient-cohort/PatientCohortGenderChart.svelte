@@ -1,8 +1,9 @@
 <script lang="ts">
 	// @ts-nocheck
 	import { Chart, registerables } from 'chart.js';
+	import { filterPieLegend } from '$lib/chartLegendFilter';
 	import type { ChartConfiguration } from 'chart.js';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { getPatientCohortGenderChart } from '../../graphQl/gql-patient-cohort';
 	import Headline from '../../components/Headline.svelte';
 	import { createTable, changeRowCount } from '../../tableBuilder';
@@ -13,7 +14,7 @@
 	import { variantStore } from '../../store/variantStore.js';
 	import type { LensDataPasser } from '@samply/lens';
 	import { configStore } from '../../store/configStore'; // ConfigStore importieren
-	import { reloadOnly } from '../../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../../store/reloadStore';
 	import { addChartQueryItem } from '../../tableFilterItems';
 	import { copyFilterValue } from '$lib/copy-filter-value';
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
@@ -46,6 +47,8 @@
 	});
 
 	let dataPasser: LensDataPasser;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let requestGeneration = 0;
 
 	let colorPalette: string[];
 
@@ -123,42 +126,51 @@
 
 	let filter = JSON.stringify({ operand: 'OR', children: [] });
 
+	async function loadGenderData() {
+		const generation = ++requestGeneration;
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
+		if (filterActive) {
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
+		}
+		activeFilter = JSON.stringify(await addUserFilter(JSON.parse(activeFilter)));
+		const result = await getPatientCohortGenderChart(activeFilter);
+		if (generation !== requestGeneration) return;
+
+		filter = activeFilter;
+		inputArray = result;
+		data = inputArray.label.map((label, index) => ({
+			label,
+			count: inputArray.count[index]
+		}));
+		const tableData = inputArray.label.map((label, index) => ({
+			gender: label,
+			count: inputArray.count[index]
+		}));
+		genderChartTable = createTable(
+			'patient',
+			dataPasser,
+			'genderChartTable',
+			tableData,
+			columns,
+			tableShownRows,
+			sortingIndex
+		);
+		createPieChart();
+	}
+
 	onMount(async () => {
 		await import('@samply/lens');
+		if (isCCP) aspectRatio = 1.1;
+		await loadGenderData();
+		mounted = true;
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadGenderData);
+	});
 
-		if (filterActive) {
-			filter = JSON.stringify(dataPasser.getAstAPI());
-		}
-		filter = JSON.stringify(await addUserFilter(JSON.parse(filter)));
-
-		if (isCCP) {
-			aspectRatio = 1.1;
-		}
-		getPatientCohortGenderChart(filter).then((result) => {
-			inputArray = result;
-
-			data = inputArray.label.map((label, index) => ({
-				label,
-				count: inputArray.count[index]
-			}));
-
-			let tableData = inputArray.label.map((label, index) => ({
-				gender: label, // Ersetze "label" durch "gender"
-				count: inputArray.count[index]
-			}));
-
-			genderChartTable = createTable(
-				'patient',
-				dataPasser,
-				'genderChartTable',
-				tableData,
-				columns,
-				tableShownRows,
-				sortingIndex
-			);
-			createPieChart();
-			mounted = true;
-		});
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterRefresh?.();
+		chartInstance?.destroy();
+		genderChartTable?.destroy?.();
 	});
 
 	type QueryItem = {
@@ -183,9 +195,7 @@
 	};
 
 	function createPieChart() {
-		getPatientCohortGenderChart(filter).then((result) => {
-			inputArray = result;
-
+		if (!inputArray) return;
 			let ctx = pieChart.getContext('2d');
 
 			// Logarithmisch transformiere die Daten in der createPieChart-Methode
@@ -217,6 +227,7 @@
 					aspectRatio: chartAspectRatio(),
 					plugins: {
 						legend: {
+							onClick: filterPieLegend,
 							display: true,
 							position: isCCP ? 'top' : 'right',
 							labels: {
@@ -274,7 +285,6 @@
 				}
 				chartInstance = new Chart(ctx, chartConfig);
 			}
-		});
 	}
 
 	function handleChartToggled(event: { detail: { headlineShowChart: boolean } }) {

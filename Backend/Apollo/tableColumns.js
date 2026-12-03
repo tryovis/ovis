@@ -11,7 +11,7 @@ const columns = Object.fromEntries(
 		diagnostic: 'patID tumorID investigationMethod diagnosticOccurrenceDate',
 
 		histology: `patID tumorID ICDO_histologyCode ICDO_histologyCodeText ICDO_grading ICDO_source
-		ICDO_histologyDate ICDO_Nb ICDO_Nu ICDO_sNb ICDO_sNu ICDO_mixedTumor`,
+		pathologyLocation pathologyInstitute ICDO_histologyDate ICDO_Nb ICDO_Nu ICDO_sNb ICDO_sNu ICDO_mixedTumor`,
 
 		therapy: `therapyID patID tumorID generalType therapyOccurrenceDate therapyEndDate
 		therapyDaysSinceDiagnosis intention surgeryContext complication terminationReason
@@ -54,6 +54,10 @@ const columns = Object.fromEntries(
 
 		molecularMarker: `patID tumorID molecularMarkerOccurrenceDate type exon status miscellaneous method
 		project`,
+
+		dnpm: `patID tumorID lineNumber startDate endDate substances dnpmOccurrenceDate
+		priority recommendationCategory studyRecommendations latestCostCoverageStatus
+		latestCostCoverageDate followUpCount`,
 
 		status: 'patID tumorID statusOccurrenceDate statusDaysSinceDiagnosis type status'
 	}).map(([collection, fields]) => [collection, new Set(fields.split(/\s+/))])

@@ -182,7 +182,7 @@ function createMap({
 					settings: () => [{ aoColumns: [{ data: column }] }],
 					row: () => ({ data: () => row })
 				}),
-				cell, row[column], 0, args[0], args[8], undefined, args[9].cellClickHandlers
+				cell, row[column], 0, args[0], args[1], args[8], undefined, args[9].cellClickHandlers
 			);
 			return cell;
 		}

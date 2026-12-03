@@ -111,7 +111,7 @@
 	</select>
 	{#each rows as side (side)}
 		<fieldset class:upperRow={side === 'start'} class:lowerRow={side === 'end'}>
-			<legend>{operator === '[]'
+			<legend class:visually-hidden={operator !== '[]'}>{operator === '[]'
 				? $t(side === 'start' ? 'datePickerStart' : 'datePickerEnd')
 				: $t(precision)}</legend>
 			<div class="parts">
@@ -127,7 +127,7 @@
 						</select>
 					</label>
 				{/if}
-				<label>{$t('year')}
+				<label><span class:visually-hidden={precision === 'year'}>{$t('year')}</span>
 					<select class="input-field" value={dates[side].year} on:change={(e) => editDate(side, 'year', e.currentTarget.value)}>
 						{#each years as year}<option value={year}>{year}</option>{/each}
 					</select>
@@ -160,6 +160,17 @@
 	select { margin-top: 0.2rem; }
 	fieldset { margin: 0.75rem 0 0; border: 1px solid var(--border-color); border-radius: 5px; }
 	legend { padding: 0 0.3rem; }
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
 	.parts > label { flex: 1; min-width: 0; }
 	.parts { padding: 0.25rem 0; }
 	.actions { margin-top: 1rem; justify-content: flex-end; }

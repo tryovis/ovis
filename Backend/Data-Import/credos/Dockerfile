@@ -4,6 +4,7 @@ WORKDIR /app
 
 RUN mkdir -p /shared /input/CREDOSExportFiles && chmod 777 /shared
 COPY . .
+COPY --from=import_common /sourceFiles.mjs /import-common/sourceFiles.mjs
 RUN if [ -f package.json ]; then npm install; fi
 
 ENV OVIS_PREPROCESSOR_URL="http://ovis-backend-mongodb-data-preprocessing:9000/omock"

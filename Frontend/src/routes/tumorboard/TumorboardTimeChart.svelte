@@ -1,116 +1,60 @@
 <script lang="ts">
 	import GenericTimeChart from '../../components/GenericTimeChart.svelte';
 	import { maxStore } from '../../store/maxStore';
-	import { t, locale, locales } from "../../store/languageStore";
+	import { t, locale } from '../../store/languageStore';
 	import { configStore } from '../../store/configStore';
+	import { labels, mtbChartOptions, mtbFilter } from '../dnpm/model';
 
-    const dropdownObject = [
-        {label:'Art',value:'type'},
-    ];
+	export let extended = false;
+	$: prefix = extended ? 'ExtendedMtbTimeChart' : 'TumorboardTimeChart';
+	$: dropdownObject = extended
+		? [{ label: $t('type'), value: 'type' }, ...mtbChartOptions($t, $locale)]
+		: [{ label: $t('type'), value: 'type' }];
+	$: selectedDropdown =
+		extended && !dropdownObject.some((option) => option.value === $configStore[prefix + 'Dropdown'])
+			? 'type'
+			: $configStore[prefix + 'Dropdown'];
+	$: title = extended
+		? labels[$locale === 'de' ? 'de' : 'en'].timeTitle
+		: $t('timeChartTitleTumorboard');
 
-
-
-	let maximizeTumorboardTimeChart: boolean;
-
-	let TumorboardTimeChartShowLogarithm: boolean;
-	let TumorboardTimeChartTimeUnit: string;
-	let TumorboardTimeChartDatediff: boolean;
-	let TumorboardTimeChartMedian: string;
-	let TumorboardTimeChartEvent: string;
-	let TumorboardTimeChartDropdown: string;
-
-	maxStore.subscribe((value: any) => {
-		({ maximizeTumorboardTimeChart } = value);
-	});
-
-	configStore.subscribe((value: any) => {
-		TumorboardTimeChartShowLogarithm = value.TumorboardTimeChartShowLogarithm;
-		TumorboardTimeChartTimeUnit = value.TumorboardTimeChartTimeUnit;
-		TumorboardTimeChartDatediff = value.TumorboardTimeChartDatediff;
-		TumorboardTimeChartMedian = value.TumorboardTimeChartMedian;
-		TumorboardTimeChartEvent = value.TumorboardTimeChartEvent;
-		TumorboardTimeChartDropdown = value.TumorboardTimeChartDropdown;
-	});
-
-	function handleMaximized(event: any) {
-		maximizeTumorboardTimeChart = event.detail.headlineMaximize;
-		maxStore.update((storeValues) => {
-			storeValues.maximizeTumorboardTimeChart = !storeValues.maximizeTumorboardTimeChart;
-			return storeValues;
-		});
+	function setConfig(key: string, value: unknown) {
+		configStore.update((values) => ({ ...values, [prefix + key]: value }));
 	}
-
-	function handleLogarithmToggled(event: any) {
-		TumorboardTimeChartShowLogarithm = event.detail.headlineInitialLogarithm;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardTimeChartShowLogarithm = !storeValues.TumorboardTimeChartShowLogarithm;
-			return storeValues;
-		});
+	function handleMaximized() {
+		maxStore.update((values) => ({
+			...values,
+			maximizeTumorboardTimeChart: !values.maximizeTumorboardTimeChart
+		}));
 	}
-
-	function changedMedian(event: any) {
-		TumorboardTimeChartMedian = event.detail.selectedDimensionType;
-		if (TumorboardTimeChartMedian.includes("de")){ //de für deaktiviert
-			TumorboardTimeChartMedian = "indicatorDeactivated"
-		}else{
-			TumorboardTimeChartMedian = "indicatorActivated"
-		}
-		configStore.update((storeValues) => {
-			storeValues.TumorboardTimeChartMedian = TumorboardTimeChartMedian;
-			return storeValues;
-		});
-	}
-
-	function changedTimeUnit(event: any) {
-		const newTimeUnit = event.detail.initialTimeUnit;
-		TumorboardTimeChartTimeUnit = newTimeUnit;
-		const newDatediff = event.detail.initialDatediff;
-		TumorboardTimeChartDatediff = newDatediff;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardTimeChartTimeUnit = newTimeUnit;
-			storeValues.TumorboardTimeChartDatediff = newDatediff;
-			return storeValues;
-		});
-	}
-
-	function changedEvent(event: any) {
-		const newTimeUnit = event.detail.selectedEventType;
-		TumorboardTimeChartEvent = newTimeUnit;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardTimeChartEvent = newTimeUnit;
-			return storeValues;
-		});
-	}
-
-	function changedDropdown(event: any) {
-		const newTimeUnit = event.detail.initialDropdownValue;
-		TumorboardTimeChartDropdown = newTimeUnit;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardTimeChartDropdown = newTimeUnit;
-			return storeValues;
-		});
-	}
-
 </script>
 
 <GenericTimeChart
-  aspectRatioMin={3.5}
-  {dropdownObject}
-  initialDropdownValue={TumorboardTimeChartDropdown}
-  initialTimeUnit={TumorboardTimeChartTimeUnit}
-  initialDatediff={TumorboardTimeChartDatediff}
-  initialMedian={TumorboardTimeChartMedian}
-  selectedEventType={TumorboardTimeChartEvent}
-  headlineTitle={$t("timeChartTitleTumorboard")}
-  maxStoreValue={maximizeTumorboardTimeChart}
-  showLogarithmStoreValue={TumorboardTimeChartShowLogarithm}
-  collection={"tumorBoard"}
-  on:maximized={handleMaximized}
-  on:logarithmToggled={handleLogarithmToggled}
-  on:changedTimeUnit={changedTimeUnit}
-  on:changedMedian={changedMedian}
-  on:changedEvent={changedEvent}
-  on:changedDropdown={changedDropdown}
+	aspectRatioMin={3.5}
+	{dropdownObject}
+	initialDropdownValue={selectedDropdown}
+	initialTimeUnit={$configStore[prefix + 'TimeUnit']}
+	initialDatediff={$configStore[prefix + 'Datediff']}
+	initialMedian={$configStore[prefix + 'Median']}
+	selectedEventType={$configStore[prefix + 'Event']}
+	headlineTitle={title}
+	maxStoreValue={$maxStore.maximizeTumorboardTimeChart}
+	showLogarithmStoreValue={$configStore[prefix + 'ShowLogarithm']}
+	collection="tumorBoard"
+	fixedFilter={extended ? mtbFilter : null}
+	on:maximized={handleMaximized}
+	on:logarithmToggled={(event) => setConfig('ShowLogarithm', event.detail.showLogarithmStoreValue)}
+	on:changedTimeUnit={(event) => {
+		setConfig('TimeUnit', event.detail.initialTimeUnit);
+		setConfig('Datediff', event.detail.initialDatediff);
+	}}
+	on:changedMedian={(event) =>
+		setConfig(
+			'Median',
+			event.detail.selectedDimensionType === $t('indicatorActivated')
+				? 'indicatorActivated'
+				: 'indicatorDeactivated'
+		)}
+	on:changedEvent={(event) => setConfig('Event', event.detail.selectedEventType)}
+	on:changedDropdown={(event) => setConfig('Dropdown', event.detail.initialDropdownValue)}
 />
-
-

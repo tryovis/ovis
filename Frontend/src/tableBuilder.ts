@@ -30,8 +30,6 @@ import {
 import type { QueryItem } from './tableFilterItems';
 import { applyFixedFilterSelection } from './components/therapy/fixedFilterSelection';
 
-let currentDataPasser: LensDataPasser | null = null;
-
 type TNMPickerState = {
 	show: boolean;
 	selectedTNM: string | null;
@@ -97,8 +95,8 @@ type ServerSideTableOptions = {
 	cellClickHandlers?: TableCellClickHandlers;
 };
 
-const addItem = (queryObject: QueryItem): void => {
-	if (!currentDataPasser) {
+const addItem = (dataPasser: LensDataPasser | null, queryObject: QueryItem): void => {
+	if (!dataPasser) {
 		return;
 	}
 	const system =
@@ -115,8 +113,8 @@ const addItem = (queryObject: QueryItem): void => {
 		name: `${system ?? ''}:${queryObject.key}:${queryObject.type}`
 	};
 	console.log('ADDED QUERY ITEM', queryObject);
-	addChartQueryItem(currentDataPasser, normalizedQueryObject, get(userStore).currentFilter);
-	console.log(currentDataPasser.getQueryAPI());
+	addChartQueryItem(dataPasser, normalizedQueryObject, get(userStore).currentFilter);
+	console.log(dataPasser.getQueryAPI());
 };
 
 export function createTable(
@@ -202,7 +200,6 @@ export function createTable(
 		existingTable.clear(); // Clear only the table body
 		existingTable.destroy();
 	}
-	currentDataPasser = dataPasser;
 	// Check if the header and filters already exist, and remove them if they do
 
 	const existingHeader = jQuery(`#${tableID} thead tr.${tableID}-filters`);
@@ -285,6 +282,7 @@ export function createTable(
 					colIndex: number
 				) {
 					const tableCell = cell as HTMLElement;
+					if (renderCellAction(tableCell, _rowData, columns[colIndex])) return;
 					if (tableID !== 'userManagementTable') {
 						truncateCellData(tableCell, cellData, colIndex, this.api());
 					}
@@ -295,6 +293,7 @@ export function createTable(
 						cellData,
 						colIndex,
 						collection,
+						dataPasser,
 						effectiveEnableCellClick,
 						applySelectionScope,
 						effectiveServerSideOptions?.cellClickHandlers
@@ -358,6 +357,7 @@ export function createTable(
 				jQuery(row)
 					.find('td')
 					.each(function (this: HTMLTableCellElement, _colIdx: number) {
+						if (renderCellAction(this, api.row(rowIndex).data(), columns[_colIdx])) return;
 						const cellData = api.cell(this).data() as string | string[] | null;
 						if (tableID !== 'userManagementTable') {
 							truncateCellData(this, cellData, _colIdx, api);
@@ -368,6 +368,7 @@ export function createTable(
 							cellData,
 							_colIdx,
 							collection,
+							dataPasser,
 							effectiveEnableCellClick,
 							applySelectionScope,
 							effectiveServerSideOptions?.cellClickHandlers
@@ -463,6 +464,21 @@ export function createTable(
 }
 
 /** Cell text for display; empty values show as "-", the value an empty-cell click filters on. */
+function renderCellAction(cell: HTMLElement, row: unknown, column: any): boolean {
+	if (!column?.action) return false;
+	cell.onclick = null;
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.textContent = `${column.action.label} (${(row as any)?.[column.data] ?? 0})`;
+	button.style.cssText = 'font:inherit;cursor:pointer;white-space:nowrap;padding:2px 6px';
+	button.onclick = (event) => {
+		event.stopPropagation();
+		column.action.onSelect(row);
+	};
+	cell.replaceChildren(button);
+	return true;
+}
+
 function cellText(value: unknown): string {
 	const text = String(value ?? '');
 	return text.trim() === '' ? '-' : text;
@@ -557,11 +573,15 @@ export function changeRowCount(dataTable: Api<unknown>, newRowCount: number) {
 	console.log('Table drawn!');
 }
 
-function handleArray(columnName: string, cellData: string | string[]) {
+function handleArray(
+	dataPasser: LensDataPasser | null,
+	columnName: string,
+	cellData: string | string[]
+) {
 	// === OPS & SUBSTANCE (gemeinsamer Zweig) ===
 	if (isArrayFilterColumn(columnName)) {
 		const queryItems = createArrayFilterItems(columnName, cellData);
-		queryItems.forEach(addItem);
+		queryItems.forEach((queryItem) => addItem(dataPasser, queryItem));
 
 		if (queryItems.length > 0) reloadOnly?.();
 		return;
@@ -580,7 +600,7 @@ function handleArray(columnName: string, cellData: string | string[]) {
 				const right = idx === -1 ? '' : entry.slice(idx + 1).trim();
 
 				if (left) {
-					addItem({
+					addItem(dataPasser, {
 						id: '-',
 						key: 'complication_complication',
 						name: '-',
@@ -590,7 +610,7 @@ function handleArray(columnName: string, cellData: string | string[]) {
 					});
 				}
 				if (right) {
-					addItem({
+					addItem(dataPasser, {
 						id: '-',
 						key: 'complication_grade',
 						name: '-',
@@ -619,6 +639,7 @@ function bindCellClickHandler(
 	cellData: unknown,
 	colIndex: number,
 	collection: string,
+	dataPasser: LensDataPasser | null,
 	enableCellClick: boolean,
 	beforeSelect?: () => boolean | void,
 	cellClickHandlers?: TableCellClickHandlers
@@ -701,7 +722,7 @@ function bindCellClickHandler(
 					columnName === 'complication' ||
 					columnName === 'metastasisResection'
 				) {
-					handleArray(columnName, processedCellData as string | string[]);
+					handleArray(dataPasser, columnName, processedCellData as string | string[]);
 				} else {
 					const filterValues: { key: string; value: string }[] = [];
 
@@ -725,7 +746,7 @@ function bindCellClickHandler(
 
 					filterValues.push({ key: columnName, value: String(processedCellData) });
 					filterValues.forEach(({ key, value }) =>
-						addItem({
+						addItem(dataPasser, {
 							id: '-',
 							key,
 							name: '-',

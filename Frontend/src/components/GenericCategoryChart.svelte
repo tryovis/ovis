@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Chart, registerables } from 'chart.js';
+	import { filterPieLegend } from '$lib/chartLegendFilter';
 	import type { ChartConfiguration } from 'chart.js';
 	import type { LensDataPasser } from '@samply/lens';
 	import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
@@ -18,7 +19,7 @@
 	import { iconPath } from '$lib/path-utils';
 	import { filterActiveStore } from '../store/filterActiveStore.js';
 	import { t } from '../store/languageStore';
-	import { reloadOnly } from '../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../store/reloadStore';
 	import { userStore } from '../store/userStore';
 	import { addChartQueryItem } from '../tableFilterItems';
 	import { copyFilterValue } from '$lib/copy-filter-value';
@@ -98,6 +99,7 @@
 		await tick();
 		if (destroyed) return;
 		isMounted = true;
+		unsubscribeFilterRefresh = subscribeFilterRefresh(() => loadCategoryData(requestedDataKey));
 	});
 
 	$: if (isMounted && dataPasser && pieChart) {
@@ -218,6 +220,7 @@
 				layout: { padding: { bottom: 8 } },
 				plugins: {
 					legend: {
+						onClick: filterPieLegend,
 						display: true,
 						position: legendPosition,
 						labels: { boxWidth: 20, boxHeight: 8, padding: 8, font: { size: 10 } }
@@ -348,7 +351,9 @@
 		dispatch('maximized', { maxStoreValue });
 	}
 
+	let unsubscribeFilterRefresh: (() => void) | undefined;
 	onDestroy(() => {
+		unsubscribeFilterRefresh?.();
 		destroyed = true;
 		isMounted = false;
 		categoryRequest.invalidate();

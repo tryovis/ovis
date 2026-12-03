@@ -159,6 +159,8 @@ module.exports = {
 					ICDO_localizationCode: 1,
 					ICDO_localizationCodeText: 1,
 					reportID: 1,
+					internal: 1,
+					organizationalUnit: 1,
 					diagnosisDate: 1,
 					source: 1,
 					mixedTumor: 1,

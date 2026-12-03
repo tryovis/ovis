@@ -29,7 +29,11 @@
 </script>
 
 
-  <div class:grid-container-progress="{!maximizeTherapyGeneralChart && !maximizeTherapyGeneralTable && !maximizeTherapyGeneralTimeChart && !maximizeTherapyGeneralComplicationChart}">
+  <div
+    class="maximizable-page-layout"
+    class:grid-container-progress="{!maximizeTherapyGeneralChart && !maximizeTherapyGeneralTable && !maximizeTherapyGeneralTimeChart && !maximizeTherapyGeneralComplicationChart}"
+    class:maximized-page-layout="{maximizeTherapyGeneralChart || maximizeTherapyGeneralTable || maximizeTherapyGeneralTimeChart || maximizeTherapyGeneralComplicationChart}"
+  >
     <div class="bar-chart box_style box_level2" style="display: {!maximizeTherapyGeneralChart && !maximizeTherapyGeneralTable && !maximizeTherapyGeneralComplicationChart ? 'block' : 'none'}">
       <TherapyGeneralTimeChart />
     </div>

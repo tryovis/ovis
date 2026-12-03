@@ -1,0 +1,20 @@
+OVIS is installed in namespace {{ .Release.Namespace }}.
+
+{{- if .Values.gateway.enabled }}
+Access: {{ .Values.publicOrigin }}
+For the default localhost demo, keep this command running on the cluster host:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ovis.fullname" . }}-gateway 8088:8080 --address 127.0.0.1
+For a remote server, also use an SSH tunnel from your workstation (see charts/README.md).
+{{- end }}
+
+The demo importer becomes Ready after preprocessing has completed:
+  kubectl -n {{ .Release.Namespace }} get pods
+  kubectl -n {{ .Release.Namespace }} logs deployment/{{ include "ovis.fullname" . }}-mongodb-data-preprocessing
+
+{{- if .Values.keycloak.enabled }}
+Bundled Keycloak: {{ .Values.publicOrigin }}/keycloak/
+OVIS root username: {{ .Values.mongodb.rootUsername }}
+Root password is stored in Secret {{ include "ovis.keycloakCredentials" . }}, key rootPassword.
+Keycloak administrator: {{ .Values.keycloak.adminUsername }} (same Secret, key adminPassword).
+Passwords are generated once and reused on Helm upgrades. See charts/README.md before uninstalling.
+{{- end }}

@@ -1,0 +1,95 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ovis.fullname" . }}-cox
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: ovis-cox
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ovis.selectorLabels" . | nindent 6 }}
+      app: ovis-cox
+  template:
+    metadata:
+      labels:
+        {{- include "ovis.selectorLabels" . | nindent 8 }}
+        app: ovis-cox
+      {{- with .Values.cox.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: cox
+          image: "{{ .Values.cox.image.registry }}/{{ .Values.cox.image.repository }}:{{ .Values.cox.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            # network env vars
+            - name: HTTP_PROXY
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: HTTPS_PROXY
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: NO_PROXY
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            - name: http_proxy
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: https_proxy
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: no_proxy
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+          resources:
+            {{- toYaml .Values.cox.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+      {{- with .Values.cox.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.cox.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.cox.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ovis-backend-cox # hardcoded in application code
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: ovis-cox
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ovis.selectorLabels" . | nindent 4 }}
+    app: ovis-cox
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP

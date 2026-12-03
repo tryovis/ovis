@@ -189,21 +189,21 @@
 {#if !isLoadingAuth && !$authStore && loginEnabled}
 	<div
 		class="background"
-		style="background-image: url('{publicAssetPath('/loginBackground.png')}')"
+		style="background-image: url('{publicAssetPath('/loginBackground.webp')}')"
 	>
-		<button
-			type="button"
-			class="language-switch"
-			on:click={toggleLanguage}
-			aria-label={language === 'de' ? 'Switch to English' : 'Auf Deutsch wechseln'}
-			title={language === 'de' ? 'English' : 'Deutsch'}
-		>
-			<img
-				src={iconPath(`${language === 'de' ? 'en' : 'de'}.png`)}
-				alt={language === 'de' ? 'English' : 'Deutsch'}
-			/>
-		</button>
 		<div class="login-container">
+			<button
+				type="button"
+				class="language-switch"
+				on:click={toggleLanguage}
+				aria-label={language === 'de' ? 'Switch to English' : 'Auf Deutsch wechseln'}
+				title={language === 'de' ? 'English' : 'Deutsch'}
+			>
+				<img
+					src={iconPath(`${language === 'de' ? 'en' : 'de'}.png`)}
+					alt={language === 'de' ? 'English' : 'Deutsch'}
+				/>
+			</button>
 			<img src={publicAssetPath('/Ovis_logo.svg')} alt="Ovis Logo" class="logo" />
 
 			{#if showContactInfo}
@@ -354,7 +354,8 @@
 	.background {
 		width: 100vw;
 		height: 100vh;
-		background: url('/loginBackground.png') no-repeat center center;
+		background-repeat: no-repeat;
+		background-position: center;
 		background-size: cover;
 		display: flex;
 		align-items: center;
@@ -362,8 +363,8 @@
 	}
 	.language-switch {
 		position: absolute;
-		top: 20px;
-		right: 20px;
+		top: 12px;
+		right: 12px;
 		padding: 0;
 		border: 0;
 		background: transparent;
@@ -379,6 +380,7 @@
 		outline-offset: 4px;
 	}
 	.login-container {
+		position: relative;
 		background: rgba(255, 255, 255, 0.8);
 		padding: 2rem;
 		border-radius: 8px;
@@ -404,21 +406,33 @@
 		padding: 0;
 		border: 0;
 		background: none;
-		color: var(--link-color);
 		font: inherit;
+	}
+	.login-container a,
+	.text-link,
+	.change-password {
+		color: var(--link-color, #0d6efd);
+		cursor: pointer;
 		text-decoration: underline;
+		text-underline-offset: 0.15em;
 	}
 	.change-password,
 	.extra-info .text-link {
-		color: blue;
-		cursor: pointer;
-		text-decoration: none;
 		margin-top: 1rem;
 	}
+	.login-container a:hover,
+	.login-container a:focus,
 	.text-link:hover,
-	.text-link:focus {
-		color: color-mix(in srgb, var(--link-color), black 15%);
-		text-decoration: underline;
+	.text-link:focus,
+	.change-password:hover,
+	.change-password:focus {
+		color: color-mix(in srgb, var(--link-color, #0d6efd), black 15%);
+	}
+	.login-container a:focus-visible,
+	.text-link:focus-visible,
+	.change-password:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
 	}
 	.demo-credentials {
 		margin: 0.75rem 0 1rem 0;

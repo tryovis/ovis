@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import Headline from '../../components/Headline.svelte';
 	import { createTable, changeRowCount } from '../../tableBuilder';
 	import { maxStore } from '../../store/maxStore';
@@ -9,6 +9,7 @@
 
 
 	 import { filterActiveStore } from '../../store/filterActiveStore.js';
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
     let filterActive = true;
 
     // Abonnieren des filterActiveStore und den Wert aktualisieren
@@ -21,6 +22,8 @@
 	let tableShownRowsMax = 20;
 	let sortingIndex = 2;
 	let dataPasser: LensDataPasser;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let requestGeneration = 0;
 
 	let transformedData: any;
 
@@ -69,13 +72,15 @@
 		}));
 	}
 	let filter = JSON.stringify({ "operand": "OR", "children": [] });;
-	onMount(async () => {
-		await import("@samply/lens");
-
+	async function loadTableData() {
+		const generation = ++requestGeneration;
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
 		if (filterActive) {
-			filter = JSON.stringify(dataPasser.getAstAPI());
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
 		}
-		let initialData = await getTherapySystemicSubstanceTable(filter);
+		const initialData = await getTherapySystemicSubstanceTable(activeFilter);
+		if (generation !== requestGeneration) return;
+		filter = activeFilter;
 		
 		// Umbenennen der Daten von 'label' zu 'substance_substance'
 		transformedData = transformData(initialData);
@@ -92,6 +97,18 @@
 			sortingIndex
 		);
 		console.log("TABLE CREATED?!")
+	}
+
+	onMount(async () => {
+		await import("@samply/lens");
+		await loadTableData();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadTableData);
+	});
+
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterRefresh?.();
+		therapySystemicSubstanceTable?.destroy();
 	});
 </script>
 

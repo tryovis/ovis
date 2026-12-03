@@ -1,0 +1,15 @@
+# Demo sizing; keep room for preprocessing beyond its 2 GiB Node heap.
+# Keycloak is included, while the UI remains anonymous/read-only like Compose.
+import:
+  resources:
+    requests: {cpu: 100m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+mongodb:
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {cpu: "1", memory: 1Gi}
+preprocessor:
+  nodeHeapMb: 2048
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 3Gi}

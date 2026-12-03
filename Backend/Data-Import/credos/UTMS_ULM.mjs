@@ -18,6 +18,7 @@
 //   - führende Nullen in Patientennummern werden beim Matching ignoriert
 
 import fs from "node:fs/promises";
+import { recordSourceFile } from '../import-common/sourceFiles.mjs';
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -42,6 +43,7 @@ function splitPreserveTrailing(line, sep, expectedLen) {
 }
 
 async function readDollarFile(filePath) {
+  await recordSourceFile(filePath);
   const raw = await fs.readFile(filePath, "utf8");
   const lines = raw
     .split(/\r?\n/)

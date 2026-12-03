@@ -1,0 +1,189 @@
+{{- if .Values.keycloak.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ovis.fullname" . }}-keycloak-realm
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+data:
+  # Keycloak substitutes environment variables during import. Passwords and
+  # client secrets stay in Kubernetes Secrets, not in this ConfigMap.
+  {{ .Values.keycloak.realm }}-realm.json: |
+    {
+      "realm": {{ .Values.keycloak.realm | toJson }},
+      "enabled": true,
+      "sslRequired": "none",
+      "registrationAllowed": false,
+      "resetPasswordAllowed": false,
+      "loginWithEmailAllowed": true,
+      "clients": [
+        {
+          "clientId": "${KEYCLOAK_CLIENT_ID}",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "secret": "${KEYCLOAK_CLIENT_SECRET}",
+          "directAccessGrantsEnabled": true,
+          "standardFlowEnabled": true,
+          "redirectUris": [{{ printf "%s/*" (.Values.publicOrigin | trimSuffix "/") | toJson }}],
+          "webOrigins": [{{ .Values.publicOrigin | trimSuffix "/" | toJson }}],
+          "defaultClientScopes": ["profile", "email", "roles", "web-origins"]
+        },
+        {
+          "clientId": "${KEYCLOAK_ADMIN_CLIENT_ID}",
+          "enabled": true,
+          "protocol": "openid-connect",
+          "publicClient": false,
+          "secret": "${KEYCLOAK_ADMIN_CLIENT_SECRET}",
+          "serviceAccountsEnabled": true,
+          "standardFlowEnabled": false,
+          "directAccessGrantsEnabled": false
+        }
+      ],
+      "users": [
+        {
+          "username": "${OVIS_ROOT_USERNAME}",
+          "enabled": true,
+          "emailVerified": true,
+          "firstName": "OVIS",
+          "lastName": "Administrator",
+          "email": "ovis-root@example.invalid",
+          "credentials": [{"type": "password", "value": "${OVIS_ROOT_PASSWORD}", "temporary": false}]
+        },
+        {
+          "username": "service-account-${KEYCLOAK_ADMIN_CLIENT_ID}",
+          "enabled": true,
+          "serviceAccountClientId": "${KEYCLOAK_ADMIN_CLIENT_ID}",
+          "clientRoles": {"realm-management": ["manage-users", "view-users", "query-users"]}
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ovis.fullname" . }}-keycloak
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ovis.selectorLabels" . | nindent 6 }}
+      app: ovis-keycloak
+  template:
+    metadata:
+      labels:
+        {{- include "ovis.selectorLabels" . | nindent 8 }}
+        app: ovis-keycloak
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: wait-for-postgresql
+          image: "{{ .Values.keycloak.postgresql.image.registry }}/{{ .Values.keycloak.postgresql.image.repository }}:{{ .Values.keycloak.postgresql.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              for attempt in $(seq 1 120); do
+                if pg_isready -h {{ include "ovis.fullname" . }}-postgresql -U keycloak -d keycloak; then exit 0; fi
+                sleep 2
+              done
+              exit 1
+      containers:
+        - name: keycloak
+          image: "{{ .Values.keycloak.image.registry }}/{{ .Values.keycloak.image.repository }}:{{ .Values.keycloak.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          command: ["/opt/keycloak/bin/kc.sh"]
+          # Match the Compose demo's Keycloak 24 start-dev runtime. Existing
+          # realms are preserved on restart (no --override true import).
+          args: ["start-dev", "--import-realm"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: "jdbc:postgresql://{{ include "ovis.fullname" . }}-postgresql:5432/keycloak"
+            - name: KC_DB_USERNAME
+              value: keycloak
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.keycloakCredentials" . }}
+                  key: postgresPassword
+            - name: KEYCLOAK_ADMIN
+              value: {{ .Values.keycloak.adminUsername | quote }}
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.keycloakCredentials" . }}
+                  key: adminPassword
+            - name: KC_HTTP_RELATIVE_PATH
+              value: /keycloak
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HOSTNAME_URL
+              value: {{ printf "%s/keycloak" (.Values.publicOrigin | trimSuffix "/") | quote }}
+            - name: OVIS_ROOT_USERNAME
+              value: {{ .Values.mongodb.rootUsername | quote }}
+            - name: OVIS_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.keycloakCredentials" . }}
+                  key: rootPassword
+            {{- range $env, $key := dict "KEYCLOAK_CLIENT_ID" "clientId" "KEYCLOAK_CLIENT_SECRET" "clientSecret" "KEYCLOAK_ADMIN_CLIENT_ID" "adminClientId" "KEYCLOAK_ADMIN_CLIENT_SECRET" "adminClientSecret" }}
+            - name: {{ $env }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.oidcSecret" $ }}
+                  key: {{ $key }}
+            {{- end }}
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+          startupProbe:
+            httpGet:
+              path: /keycloak/realms/{{ .Values.keycloak.realm }}/.well-known/openid-configuration
+              port: http
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /keycloak/realms/{{ .Values.keycloak.realm }}/.well-known/openid-configuration
+              port: http
+          livenessProbe:
+            tcpSocket: {port: http}
+          resources:
+            {{- toYaml .Values.keycloak.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: realm
+          configMap:
+            name: {{ include "ovis.fullname" . }}-keycloak-realm
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ovis.selectorLabels" . | nindent 4 }}
+    app: ovis-keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

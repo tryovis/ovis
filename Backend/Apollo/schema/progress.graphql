@@ -30,6 +30,15 @@ module.exports = `
         praepost
         tbInternal
         recommendation
+        referrer
+        rationaleTherapyRecommendation
+        molecularAnalysis
+        nctMaster
+        dnpmTargetFound
+        targetabilityAndTargeting
+        molecularCounseling
+        dnpmMvConsentStatus
+        dnpmHumanGeneticRecommendation
         multipleT
         version
         Pn

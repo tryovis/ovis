@@ -24,7 +24,9 @@ test('materializes diagnosis and pathology histologies as independent flat docum
 			ICDO_histologyCode: '8500/3',
 			ICDO_histologyDescription: 'Duktales Karzinom',
 			ICDO_histologyDate: '2024-01-10',
-			grading: '2'
+			grading: '2',
+			pathologyInstitute: 'Referenzinstitut, Pathologie',
+			pathologyLocation: 'Andere Einrichtung'
 		},
 		{
 			tumorID: 't1',
@@ -42,6 +44,10 @@ test('materializes diagnosis and pathology histologies as independent flat docum
 	assert.equal(documents[1].patID, 'p1');
 	assert.equal(documents[1].ICDO_histologyCodeText, 'Duktales Karzinom');
 	assert.equal(documents[1].ICDO_grading, '2');
+	assert.equal(documents[1].pathologyInstitute, 'Referenzinstitut, Pathologie');
+	assert.equal(documents[1].pathologyLocation, 'Andere Einrichtung');
+	assert.equal(documents[0].pathologyInstitute, undefined);
+	assert.equal(documents[2].pathologyInstitute, undefined);
 	assert.equal(documents[0].ICDO_mixedTumor, true);
 	assert.equal(documents[1].ICDO_mixedTumor, true);
 	assert.equal(documents[2].ICDO_mixedTumor, false);

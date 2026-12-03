@@ -91,6 +91,17 @@ function matches(doc, query) {
 const search = (field, value, doc, collection = 'therapy') =>
 	columnFilterStages([{ field, value }], collection).every((stage) => matches(doc, stage.$match));
 
+test('DNPM history ID searches match stored numeric and string IDs without interpreting regex patterns', () => {
+	assert.equal(search('tumorID', '3463', { tumorID: 3463 }, 'dnpm'), true);
+	assert.equal(search('tumorID', '3463', { tumorID: '3463' }, 'dnpm'), true);
+	assert.equal(search('patID', '123', { patID: '12345902' }, 'dnpm'), true);
+	assert.equal(search('tumorID', '3463', { tumorID: 3470 }, 'dnpm'), false);
+	assert.equal(search('tumorID', '.*', { tumorID: 3463 }, 'dnpm'), false);
+	assert.equal(search('tumorID', '3463', { tumorID: null }, 'dnpm'), false);
+	assert.equal(search('lineNumber', '2', { lineNumber: 2 }, 'dnpm'), true);
+	assert.equal(search('lineNumber', '2', { lineNumber: 1 }, 'dnpm'), false);
+});
+
 test('OPS search matches displayed codes, including joined values, but not descriptions or IDs', () => {
 	const doc = {
 		ops: [

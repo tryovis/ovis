@@ -44,6 +44,7 @@ const exportAudit = require('./schema/exportAudit.graphql');
 const clinicalExport = require('./schema/clinicalExport.graphql');
 const platform = require('./schema/platform.graphql');
 const cox = require('./schema/cox.graphql');
+const dnpm = require('./schema/dnpm.graphql');
 
 const PORT = process.env.PORT || 4001;
 const source = process.env.SOURCE;
@@ -62,6 +63,7 @@ const COLLECTIONS = {
 	metastasis: 'metastasis',
 	consultation: 'consultation',
 	tumorBoard: 'tumorBoard',
+	dnpm: 'dnpm',
 	progress: 'progress',
 	therapy: 'therapy',
 	tnm: 'tnm',
@@ -116,7 +118,8 @@ const typeDefs = [
 	exportAudit,
 	clinicalExport,
 	platform,
-	cox
+	cox,
+	dnpm
 ];
 
 let apolloExpress;

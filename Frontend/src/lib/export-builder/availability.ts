@@ -4,6 +4,19 @@ import {
 } from '../../config/navigation-availability';
 import { datasets, type Dataset } from './model';
 
+// The Onkostar additions are not part of the CCP interface, including discovered
+// fields in the configurable export catalogue.
+const onkostarOnlyFields: Record<string, readonly string[]> = {
+	diagnosis: ['internal', 'organizationalUnit'],
+	histology: ['pathologyLocation', 'pathologyInstitute'],
+	tumorBoard: [
+		'originalRecommendation', 'organizationalUnit', 'referrer',
+		'humanGeneticConsultation', 'pathologyReport', 'therapyProposals',
+		'rationaleTherapyRecommendation', 'molecularAnalysis', 'nctMaster',
+		'targetabilityAndTargeting', 'freeTextsAndRemarks', 'molecularCounseling'
+	]
+};
+
 /** A dataset follows the page or navigation group that presents its records. */
 export function getAvailableExportDatasets(
 	config: NavigationConfig,
@@ -24,6 +37,7 @@ export function getAvailableExportDatasets(
 		radiation: navigation['therapy-radiation'],
 		progress: navigation.progress,
 		tumorBoard: navigation.tumorboard,
+		dnpm: navigation.dnpm,
 		consultation: navigation.consultation,
 		status: navigation.status,
 		molecularMarker: navigation.molecular,
@@ -34,5 +48,13 @@ export function getAvailableExportDatasets(
 		followUp: navigation.survival,
 		supplementary: navigation.supplementary
 	};
-	return catalog.filter((dataset) => enabled[dataset.id]);
+	return catalog.filter((dataset) => enabled[dataset.id]).map((dataset) =>
+		isCCP ? {
+			...dataset,
+			fields: dataset.fields.filter((field) =>
+				!onkostarOnlyFields[dataset.id]?.includes(field.id) &&
+				!(dataset.id === 'tumorBoard' && field.id.startsWith('dnpm'))
+			)
+		} : dataset
+	);
 }

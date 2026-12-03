@@ -11,10 +11,42 @@ const {
 	getStudyPatientTable
 } = require('./studyPatientTable');
 
-const genericGetAll = async (db, colname, args) => {
+// Match the diagnosis by both IDs so a board never inherits another patient's findings.
+const tumorDiagnosisStages = (context) => [
+	{
+		$lookup: {
+			from: context.collections.diagnosis,
+			localField: 'tumorID',
+			foreignField: 'tumorID',
+			let: { patient: '$patID' },
+			pipeline: [
+				{ $match: { tumorID: { $ne: null }, patID: { $ne: null }, $expr: { $eq: ['$patID', '$$patient'] } } },
+				{ $limit: 1 },
+				{ $project: { _id: 0, icd10: '$ICD.ICD10', code: '$ICDO_histologyCode', text: '$ICDO_histologyCodeText' } }
+			],
+			as: 'boardDiagnosis'
+		}
+	},
+	{ $set: { boardDiagnosis: { $first: '$boardDiagnosis' } } },
+	{
+		$set: {
+			icd10: '$boardDiagnosis.icd10',
+			histology: {
+				$reduce: {
+					input: { $filter: { input: ['$boardDiagnosis.code', '$boardDiagnosis.text'], cond: { $ne: [{ $ifNull: ['$$this', ''] }, ''] } } },
+					initialValue: '',
+					in: { $concat: ['$$value', { $cond: [{ $eq: ['$$value', ''] }, '', ' – '] }, '$$this'] }
+				}
+			}
+		}
+	},
+	{ $unset: 'boardDiagnosis' }
+];
+
+const genericGetAll = async (db, colname, args, options) => {
 	return db
 		.collection(colname)
-		.aggregate(await aggregationArry(args, colname, db))
+		.aggregate(await aggregationArry(args, colname, db, options))
 		.toArray();
 };
 
@@ -85,7 +117,10 @@ module.exports = {
 				? getStudyOverviewCount(input, context)
 				: input.collection === 'radiation'
 				? getTherapyRadiationCount(input, context)
-				: tableCount(context.db, collectionNameForCount(context, input.collection), input),
+				: tableCount(context.db, collectionNameForCount(context, input.collection), input,
+					input.collection === 'tumorBoard' && input.columnFilters?.some(({ field }) => ['icd10', 'histology'].includes(field))
+						? { rowStages: tumorDiagnosisStages(context) }
+						: undefined),
 
 		getFirstAssessment: (_parent, input, context) =>
 			genericGetAll(context.db, context.collections.diagnosis, input),
@@ -100,7 +135,9 @@ module.exports = {
 			genericGetAll(context.db, context.collections.consultation, input),
 
 		getTumorBoard: (_parent, input, context) =>
-			genericGetAll(context.db, context.collections.tumorBoard, input),
+			genericGetAll(context.db, context.collections.tumorBoard, input, { rowStages: tumorDiagnosisStages(context) }),
+		getDnpm: (_parent, input, context) =>
+			genericGetAll(context.db, context.collections.dnpm, input),
 
 		getCourses: (_parent, input, context) =>
 			genericGetAll(context.db, context.collections.progress, input),

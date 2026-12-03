@@ -9,7 +9,7 @@
 		type KaplanMeierTableRow
 	} from './kaplan-meier-table-page';
 	//import { vecin as vecin_import } from './MockDataExampleQuery.js';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 
 	import { getSurvivalKaplanMeierChart } from '../../graphQl/gql-survival';
 	import Headline from '../../components/Headline.svelte';
@@ -23,6 +23,7 @@
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import { configStore } from '../../store/configStore';
 	import { addUserFilter } from '../../components/UserFilter';
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
 	import { iconPath } from '$lib/path-utils';
 	import { usesMobileLandscapeLayout } from '$lib/responsiveChartSizing';
 
@@ -204,6 +205,7 @@
 	let chartContainer: HTMLDivElement;
 	let chartRoot: HTMLDivElement;
 	let mounted = false;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
 
 	onMount(() => {
 		let lastWidth = 0;
@@ -241,6 +243,15 @@
 		mounted = true;
 		//Wird zum plotten benötigt!
 		svgContainer = document.querySelector('#Plot');
+		unsubscribeFilterRefresh = subscribeFilterRefresh(requestPaintChart);
+	});
+
+	onDestroy(() => {
+		mounted = false;
+		paintRequestId += 1;
+		unsubscribeFilterRefresh?.();
+		destroySlider();
+		survivalKaplanMeierTable?.destroy?.();
 	});
 
 	$: {
@@ -351,11 +362,11 @@
 	}
 
 	function requestPaintChart() {
-		if (paintScheduled) return;
+		if (!mounted || paintScheduled) return;
 		paintScheduled = true;
 		setTimeout(() => {
 			paintScheduled = false;
-			paintChart();
+			if (mounted) paintChart();
 		}, 0);
 	}
 

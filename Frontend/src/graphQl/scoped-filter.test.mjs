@@ -23,6 +23,41 @@ const active = {
 	]
 };
 
+test('time chart combines fixed MTB scope with the current cohort, without retaining a disabled old filter', async () => {
+	const source = fs.readFileSync(
+		new URL('../components/GenericTimeChart.svelte', import.meta.url),
+		'utf8'
+	);
+	const script = source.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
+	const parsed = ts.createSourceFile('GenericTimeChart.ts', script, ts.ScriptTarget.Latest, true);
+	const buildFilter = parsed.statements.find(
+		(node) => ts.isFunctionDeclaration(node) && node.name.text === 'buildFilter'
+	);
+	const mtb = { system: 'tumorBoard', key: 'type', type: 'EQUALS', value: 'MTB' };
+	const assigned = {
+		operand: 'AND',
+		children: [{ system: 'patient', key: 'gender', type: 'EQUALS', value: 'w' }]
+	};
+	const context = vm.createContext({
+		withFixedFilter,
+		fixedFilter: JSON.stringify(mtb),
+		filterActive: true,
+		filter: JSON.stringify({ operand: 'AND', children: [{ key: 'stale', value: 'old' }] }),
+		dataPasser: { getAstAPI: () => active },
+		addUserFilter: async (current) => ({ operand: 'AND', children: [current, assigned] })
+	});
+	vm.runInContext(transpile(buildFilter.getText(parsed)), context);
+	assert.deepEqual(JSON.parse(await context.buildFilter()), {
+		operand: 'AND',
+		children: [mtb, { operand: 'AND', children: [active, assigned] }]
+	});
+	context.filterActive = false;
+	assert.deepEqual(JSON.parse(await context.buildFilter()), {
+		operand: 'AND',
+		children: [mtb, { operand: 'AND', children: [{ operand: 'OR', children: [] }, assigned] }]
+	});
+});
+
 test('fixed filter always intersects a cohort OR without losing a leaf or empty-filter scope', () => {
 	assert.equal(withFixedFilter(JSON.stringify(active), null), JSON.stringify(active));
 	assert.deepEqual(JSON.parse(withFixedFilter(JSON.stringify(active), fixedFilter)), {

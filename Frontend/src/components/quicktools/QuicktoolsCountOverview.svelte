@@ -1,22 +1,32 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { getQuicktoolsCountOverview } from '../../graphQl/gql-quicktools';
 	import { t, locale, locales } from "../../store/languageStore";
 	import type { LensDataPasser } from "@samply/lens";
 	import {addUserFilter} from '../../components/UserFilter'
 	import { iconPath } from '$lib/path-utils';
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
+	import { filterActiveStore } from '../../store/filterActiveStore.js';
 
 	let dataPasser: LensDataPasser;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let filterActive = true;
+	const unsubscribeFilterActive = filterActiveStore.subscribe((value) => {
+		filterActive = value.filterActive;
+	});
+	let requestGeneration = 0;
 
 	$: countObject = { patient: 0, diagnosis: 0, therapy: 0, progress: 0 };
 
-	onMount(async () => {
-		await import("@samply/lens");
-
-		let filter = JSON.stringify(dataPasser.getAstAPI());
+	async function loadCounts() {
+		const generation = ++requestGeneration;
+		let filter = JSON.stringify(
+			filterActive ? dataPasser.getAstAPI() : { operand: 'OR', children: [] }
+		);
 		filter = JSON.stringify(await addUserFilter(JSON.parse(filter)));
 		
 		const res = await getQuicktoolsCountOverview(filter);
+		if (generation !== requestGeneration) return;
 
 		countObject = Array.isArray(res)
 			? res.reduce((acc: any, it: { count: number, collection: string } | null) => {
@@ -24,6 +34,18 @@
 				return acc;
 			}, { patient: 0, diagnosis: 0, therapy: 0, progress: 0 })
 			: { patient: 0, diagnosis: 0, therapy: 0, progress: 0 };
+	}
+
+	onMount(async () => {
+		await import("@samply/lens");
+		await loadCounts();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadCounts);
+	});
+
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterActive();
+		unsubscribeFilterRefresh?.();
 	});
 
 

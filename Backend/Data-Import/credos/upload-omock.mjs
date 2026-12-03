@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { open, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
+import { cleanProcessedSources } from '../import-common/sourceFiles.mjs';
 
 const file = process.env.OMOCK_TO_UPLOAD;
 const url = process.env.OVIS_PREPROCESSOR_URL;
@@ -47,6 +48,7 @@ try {
   process.exit(1);
 }
 
+let uploaded;
 for (let attempt = 1; attempt <= 60; attempt += 1) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), uploadTimeoutMs);
@@ -65,7 +67,8 @@ for (let attempt = 1; attempt <= 60; attempt += 1) {
 
     if (response.ok) {
       console.log("CREDOS omock.json uploaded");
-      process.exit(0);
+      uploaded = response;
+      break;
     }
 
     console.error(`Upload attempt ${attempt} failed: HTTP ${response.status}`);
@@ -78,5 +81,8 @@ for (let attempt = 1; attempt <= 60; attempt += 1) {
   await new Promise(resolve => setTimeout(resolve, 2000));
 }
 
-console.error("ERROR: Failed to upload CREDOS omock.json after 60 attempts");
-process.exit(1);
+if (!uploaded) {
+  console.error("ERROR: Failed to upload CREDOS omock.json after 60 attempts");
+  process.exit(1);
+}
+await cleanProcessedSources(uploaded, url);

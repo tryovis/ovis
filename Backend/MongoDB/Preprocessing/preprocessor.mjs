@@ -22,6 +22,8 @@ import {
 	materializeHistologyDocuments
 } from './histologyModel.mjs';
 import { materializeStudyCollections, shouldRebuildStudyCollections } from './studyModel.mjs';
+import { createDnpmTumorboardEnricher } from './dnpmTumorboard.mjs';
+import { createDnpmRecommendationEnricher } from './dnpmRecommendations.mjs';
 
 const timingEnabled = false;
 const profilingEnabled = false;
@@ -614,7 +616,8 @@ let mock = {
 	study: [],
 	kaplanMeier: [],
 	bioMaterial: [],
-	tumorBoard: []
+	tumorBoard: [],
+	dnpm: []
 };
 
 // --- normalize metastasisResection to array in therapy table ---
@@ -653,7 +656,8 @@ const data = {
 	study: mock.study,
 	kaplanMeier: mock.kaplanMeier,
 	bioMaterial: mock.bioMaterial,
-	tumorBoard: mock.tumorBoard
+	tumorBoard: mock.tumorBoard,
+	dnpm: mock.dnpm
 };
 const dataCollectionNames = Object.keys(data);
 
@@ -775,7 +779,7 @@ const rebuildDiagnosisLookupIndexes = () => {
 
 let odb = null;
 const parseStartedAt = performance.now();
-const inputPath = './Preprocessing/omock.json';
+const inputPath = process.env.OMOCK_PATH || './Preprocessing/omock.json';
 
 function parseStringLiteral(source) {
 	let value = '';
@@ -1039,7 +1043,8 @@ async function loadInputData() {
 const deleteCollections = async (cols2delete) => {
 	if (cols2delete.length === 0) return;
 	// Export history is persistent application state, never imported clinical data.
-	if (cols2delete.includes('exportAudit')) throw new Error('Export audit history cannot be reset by preprocessing');
+	if (cols2delete.includes('exportAudit'))
+		throw new Error('Export audit history cannot be reset by preprocessing');
 	const expanded = new Set(cols2delete);
 	if (expanded.has('study')) expanded.add('studyPatient');
 	const delitions = [...expanded].map(async (it) => {
@@ -1848,7 +1853,8 @@ const compactPatient = (patient) => ({
 const compactDiagnosis = (diagnosis) => ({
 	patID: diagnosis.patID,
 	tumorID: diagnosis.tumorID,
-	diagnosisDate: diagnosis.diagnosisDate
+	diagnosisDate: diagnosis.diagnosisDate,
+	organizationalUnit: diagnosis.organizationalUnit
 });
 
 const compactTherapy = (therapy) => ({
@@ -2124,8 +2130,23 @@ const runPreprocessor = async () => {
 	clearDataCollection('diagnostic');
 	await write2mon(null, data.consultation, 'consultation', (it) => ({ ...insdia(it), ...it }));
 	clearDataCollection('consultation');
-	await write2mon(null, data.tumorBoard, 'tumorBoard', (it) => ({ ...insdia(it), ...it }));
+	const enrichTumorboard = createDnpmTumorboardEnricher(data.dnpm, {
+		enabled: process.env.OVIS_DNPM_ENABLED?.trim().toLowerCase() === 'true' || data.dnpm?.length > 0,
+		molecularMarkers: data.molecularMarker
+	});
+	await write2mon(null, data.tumorBoard, 'tumorBoard', (it) =>
+		enrichTumorboard({
+			...insdia(it),
+			...it,
+			organizationalUnit:
+				lookupIndexes.diagnosisByTumorID.get(it.tumorID)?.organizationalUnit ?? null
+		})
+	);
 	clearDataCollection('tumorBoard');
+	// DNPM already carries its patient identity, including patient-level consents.
+	// Do not derive a tumour or duplicate consents across unrelated diagnoses.
+	await write2mon(null, data.dnpm, 'dnpm', createDnpmRecommendationEnricher(data.dnpm));
+	clearDataCollection('dnpm');
 	await write2mon(null, data.supplementary, 'supplementary', (it) => ({
 		patID: insdia(it)?.patID,
 		...it

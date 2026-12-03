@@ -22,6 +22,8 @@ module.exports = `
         ICDO_histologyCodeText: String
         ICDO_histologyDate: Float
         ICDO_source: String
+        pathologyInstitute: String
+        pathologyLocation: String
         ICDO_mixedTumor: Boolean
         ICDO_grading: String
         ICDO_Nb: String
@@ -83,6 +85,8 @@ module.exports = `
         ICDO_localizationCodeText: String
         ageAtDiagnosis: Int
         reportID: String
+        internal: String
+        organizationalUnit: String
     }
 
     type oz {

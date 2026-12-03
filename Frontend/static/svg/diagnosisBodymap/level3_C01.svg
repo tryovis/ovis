@@ -12,9 +12,9 @@
    id="svg4136"
    version="1.1"
    inkscape:version="0.91 r13725"
-   width="300"
-   height="300"
-   viewBox="0 0 300 300"
+   width="700"
+   height="750"
+   viewBox="0 0 700 750"
    sodipodi:docname="base of tongue_C01.svg">
   <metadata
      id="metadata4142">
@@ -66,7 +66,8 @@
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
      inkscape:current-layer="svg4136" />
-  <path
+  <g id="bodymap-artwork" transform="translate(0,25) scale(2.33333333)">
+<path
      style="fill:none;fill-rule:evenodd;stroke:#000000;stroke-width:0.60000002;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
      d="m 93.804043,161.77088 -1.267539,-19.08591 4.30387,-20.43138 4.580156,-7.57124 10.77935,-6.63865 17.44452,-1.6694 6.94909,3.82468 4.33223,4.49676 2.37442,7.18446 1.41323,5.85269 1.77599,4.41192 3.28575,1.86739 2.76637,-1.85294 1.08949,-4.53378 0.65303,-5.85221 1.36038,-5.59968 3.72978,-6.09718 8.44696,-3.99096 10.11141,0.74118 10.49561,3.78505 7.97035,7.6461 4.86666,7.83699 3.29519,11.89771 0.81886,13.32717 -0.82802,14.74061"
      id="path4231"
@@ -344,4 +345,5 @@
      d="m 150.66708,169.80248 -0.557,19.35557 0.13925,20.74805 0.69625,43.72409"
      id="path4195"
      inkscape:connector-curvature="0" />
+  </g>
 </svg>

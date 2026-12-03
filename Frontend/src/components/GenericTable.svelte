@@ -25,6 +25,7 @@
 		type TablePage,
 		type TablePageRequest
 	} from '../graphQl/table-page';
+	import { subscribeFilterRefresh } from '../store/reloadStore';
 
 	let filterActive = true;
 	// Abonnieren des filterActiveStore und den Wert aktualisieren
@@ -46,8 +47,12 @@
 	export let sortingIndex: number;
 	export let tableIdName: string;
 	export let headlineTitle: string;
+	export let headlineDescription = '';
 	export let loadingActive: boolean;
 	export let maxStoreValue: boolean;
+	// Opt-in: the owning page must show a visible error when a table request fails.
+	// Export requests keep their original rejecting fetcher and cannot report a false empty success.
+	export let onLoadError: ((error: unknown) => void) | undefined = undefined;
 	let dataPasser: LensDataPasser;
 
 	let loading: boolean = true;
@@ -64,6 +69,7 @@
 	let tableContainer: HTMLDivElement;
 	let resizeObserver: ResizeObserver | undefined;
 	let tableFitFrame: number | undefined;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
 	const tableFontSizes = [13, 12, 11, 10];
 	const mobileTableFontSizes = [13, 12, 11, 10, 9, 8];
 
@@ -76,7 +82,6 @@
 
 	function fitTableToContainer() {
 		if (destroyed || !tableContainer?.isConnected) return;
-
 		const table = tableContainer.querySelector('table');
 		if (!table) return;
 
@@ -275,6 +280,10 @@
 							filteredCountCache.set(filteredCacheKey, filtered);
 							return filtered;
 					  }
+		}).catch((error) => {
+			if (!onLoadError) throw error;
+			if (!destroyed && pageRequest === latestPageRequest) onLoadError(error);
+			return { rows: [], total: 0, filtered: 0 };
 		});
 		const rows = prepareTableRows(page.rows);
 
@@ -296,18 +305,46 @@
 		const active = filterActive;
 		const rows = structuredClone(tableData);
 		const fetchRows = getTableData;
-		const selectedColumns = columns.map(({ data, numOfObj }: { data: string; numOfObj: boolean }) => ({ data, numOfObj }));
-		const rawFilter = active ? JSON.stringify(dataPasser.getAstAPI()) : JSON.stringify({ operand: 'OR', children: [] });
-		const activeFilter = withFixedFilter(JSON.stringify(await addUserFilter(JSON.parse(rawFilter))), selectedFixedFilter);
-		exportSnapshot = { request, filter: activeFilter, countTarget: selectedCountTarget, fetchRows, rows, columns: selectedColumns };
+		const selectedColumns = columns.map(
+			({ data, numOfObj }: { data: string; numOfObj: boolean }) => ({ data, numOfObj })
+		);
+		const rawFilter = active
+			? JSON.stringify(dataPasser.getAstAPI())
+			: JSON.stringify({ operand: 'OR', children: [] });
+		const activeFilter = withFixedFilter(
+			JSON.stringify(await addUserFilter(JSON.parse(rawFilter))),
+			selectedFixedFilter
+		);
+		exportSnapshot = {
+			request,
+			filter: activeFilter,
+			countTarget: selectedCountTarget,
+			fetchRows,
+			rows,
+			columns: selectedColumns
+		};
 		return {
 			title: selectedTitle,
 			filterActive: true,
 			filter: activeFilter,
-			selection: { collection: selectedCollection, fixedFilter: selectedFixedFilter, requestedFilterActive: active,
-				columnFilters: request?.columnFilters ?? [], sortField: request?.sortField ?? null,
-				sortDirection: request?.sortDirection ?? null }
+			selection: {
+				collection: selectedCollection,
+				fixedFilter: selectedFixedFilter,
+				requestedFilterActive: active,
+				columnFilters: request?.columnFilters ?? [],
+				sortField: request?.sortField ?? null,
+				sortDirection: request?.sortDirection ?? null
+			}
 		};
+	}
+
+	function refreshTableData() {
+		latestPageRequest += 1;
+		totalCountCache.clear();
+		filteredCountCache.clear();
+		loading = loadingActive;
+		loadingComplete = false;
+		genericTable?.ajax?.reload(null, false);
 	}
 
 	async function getExportTableData(
@@ -362,7 +399,9 @@
 			{ fetchPage: fetchServerPage, fetchSuggestions, fixedFilter }
 		);
 		genericTable.on('draw.dt.genericTableFit', scheduleTableFit);
+
 		scheduleTableFit();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(refreshTableData);
 
 		const tablePanel = getTablePanel(tableContainer);
 		if (tablePanel && typeof ResizeObserver !== 'undefined') {
@@ -376,6 +415,8 @@
 	onDestroy(() => {
 		destroyed = true;
 		latestPageRequest += 1;
+		latestPageRequest += 1;
+		unsubscribeFilterRefresh?.();
 		resizeObserver?.disconnect();
 		if (tableFitFrame != null) cancelAnimationFrame(tableFitFrame);
 		genericTable?.off('draw.dt.genericTableFit', scheduleTableFit);
@@ -386,6 +427,8 @@
 	});
 
 	function calculateTooltip() {
+		tooltip = '<p><b>' + headlineTitle + '</b><hr></p>';
+		if (headlineDescription) tooltip += '<p>' + headlineDescription + '</p><hr>';
 		columns.forEach((entry: any) => {
 			if (entry.sup != null)
 				// Superscript
@@ -439,13 +482,15 @@
 			<thead>
 				<tr>
 					{#each columns as column}
-						{#if column.date}
-							<th class="dateColumn">{column.header}</th>
-						{:else if column.sup != null}
-							<th>{column.header}<sup style="padding:0;margin:0;">{column.sup}</sup></th>
-						{:else}
-							<th>{column.header}</th>
-						{/if}
+						<th
+							class={column.headerClass || ''}
+							class:dateColumn={column.date}
+							title={column.headerTooltip}
+						>
+							{column.header}{#if column.sup != null}<sup style="padding:0;margin:0;"
+									>{column.sup}</sup
+								>{/if}
+						</th>
 					{/each}
 				</tr>
 			</thead>

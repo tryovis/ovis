@@ -47,7 +47,7 @@ for number in range(1, 7):
     insert('prozedur', id=str(number), geloescht='0', beginndatum=f'2026-09-{10+number:02}')
 insert('dk_tumorkonferenz', id='1', datum='2026-09-11', tk='STD', tk_propcat_version='tb',
        typ='V', typ_propcat_version='mode', praepost='P', praepost_propcat_version='prepost',
-       internextern='I', internextern_propcat_version='internal')
+       internextern='I', internextern_propcat_version='internal', empfehlung='Originaler MTB-Freitext')
 insert('dk_tumorkonferenz_merkmale', eintrag_id='1', feldwert='Standardempfehlung')
 catalogue('STD', 'tb', 'Interdisziplinäres Tumorboard')
 catalogue('V', 'mode', 'Vor Ort')
@@ -87,6 +87,7 @@ insert('dk_ukw_tb_mol', id='6', zuweiserfreitext='Demo-Zentrum C', mol_aufklaer=
 
 def execute(sql):
     sql = re.sub(r"ORDER BY merkmal\.feldwert\s+SEPARATOR ','", '', sql)
+    sql = re.sub(r"ORDER BY tk\.id\s+SEPARATOR ','", '', sql)
     return [dict(row) for row in db.execute(sql)]
 new_rows = execute(current)
 assert len(new_rows) == 6, 'Preserve independent standard and UKW events'
@@ -95,6 +96,9 @@ assert new_rows[0]['presentationMode'] == 'Vor Ort'
 assert new_rows[0]['praepost'] == 'Prätherapeutisch'
 assert new_rows[0]['tbInternal'] == 'Intern'
 assert new_rows[0]['recommendation'] == 'Standardempfehlung'
+assert new_rows[0]['originalRecommendation'] == 'Originaler MTB-Freitext'
+assert new_rows[0]['sourceIDs'] == '1'
+assert new_rows[1]['sourceForm'] == 'dk_ukw_tb_basisdaten'
 assert all(row['type'] == 'MTB' for row in new_rows[1:])
 assert [row['tumorBoardOccurrenceDate'] for row in new_rows] == [f'2026-09-{n:02}' for n in range(11, 17)]
 assert 'Molekulares Evidenzlevel: Demo-Level' in new_rows[1]['recommendation']
@@ -118,6 +122,10 @@ assert new_rows[5]['molecularCounseling'] == 'Nein'
 db.execute('DROP TABLE dk_ukw_tb_mol')
 db.execute('DROP TABLE dk_ukw_tb_basisdaten')
 standard_rows = execute((HERE / 'sql/tumorBoard.sql').read_text(encoding='utf-8'))
+assert standard_rows[0]['sourceIDs'] == '1'
+assert standard_rows[0]['sourceForm'] == 'dk_tumorkonferenz'
+assert standard_rows[0]['originalRecommendation'] == 'Originaler MTB-Freitext'
+standard_rows = [{k: v for k, v in row.items() if k not in ('sourceIDs', 'sourceForm', 'originalRecommendation')} for row in standard_rows]
 assert standard_rows == [{
     'tumorID': 'T-DEMO-001', 'tumorBoardOccurrenceDate': '2026-09-11',
     'type': 'STD', 'presentationMode': 'Vor Ort', 'praepost': 'Prätherapeutisch',

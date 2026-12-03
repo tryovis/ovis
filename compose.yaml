@@ -33,6 +33,7 @@ services:
       - no_proxy=${OVIS_NO_PROXY:-}
       - PUBLIC_IMPORT_MODE=${OVIS_IMPORT_MODE:-demo}
       - PUBLIC_WUERZBURG_TB_EXTENSION=${wuerzburgTBExtension:-false}
+      - PUBLIC_DNPM_ENABLED=${OVIS_DNPM_ENABLED:-false}
       - PUBLIC_LDAP_ENABLED=${PUBLIC_LDAP_ENABLED:-false}
       - OVIS_PUBLIC_BASE_PATH=${OVIS_PUBLIC_BASE_PATH:-}
       - PUBLIC_LOGIN_ENABLED=${PUBLIC_LOGIN_ENABLED:-false}
@@ -50,6 +51,7 @@ services:
       - PUBLIC_NAV_THERAPY_OTHER_ENABLED=${PUBLIC_NAV_THERAPY_OTHER_ENABLED:-true}
       - PUBLIC_NAV_PROGRESS_ENABLED=${PUBLIC_NAV_PROGRESS_ENABLED:-true}
       - PUBLIC_NAV_TUMORBOARD_ENABLED=${PUBLIC_NAV_TUMORBOARD_ENABLED:-true}
+      - PUBLIC_NAV_DNPM_ENABLED=${PUBLIC_NAV_DNPM_ENABLED:-true}
       - PUBLIC_NAV_CONSULTATION_ENABLED=${PUBLIC_NAV_CONSULTATION_ENABLED:-true}
       - PUBLIC_NAV_STATUS_ENABLED=${PUBLIC_NAV_STATUS_ENABLED:-true}
       - PUBLIC_NAV_SURVIVAL_ENABLED=${PUBLIC_NAV_SURVIVAL_ENABLED:-true}
@@ -135,6 +137,7 @@ services:
       - NGINX_SSL_ENABLED=${NGINX_SSL_ENABLED:-false}
       - PUBLIC_IMPORT_MODE=${OVIS_IMPORT_MODE:-demo}
       - PUBLIC_WUERZBURG_TB_EXTENSION=${wuerzburgTBExtension:-false}
+      - PUBLIC_DNPM_ENABLED=${OVIS_DNPM_ENABLED:-false}
       - OVIS_PUBLIC_BASE_PATH=${OVIS_PUBLIC_BASE_PATH:-}
       - PUBLIC_LOGIN_ENABLED=${PUBLIC_LOGIN_ENABLED:-false}
       - PUBLIC_LDAP_ENABLED=${PUBLIC_LDAP_ENABLED:-false}
@@ -154,6 +157,7 @@ services:
       - PUBLIC_NAV_THERAPY_OTHER_ENABLED=${PUBLIC_NAV_THERAPY_OTHER_ENABLED:-true}
       - PUBLIC_NAV_PROGRESS_ENABLED=${PUBLIC_NAV_PROGRESS_ENABLED:-true}
       - PUBLIC_NAV_TUMORBOARD_ENABLED=${PUBLIC_NAV_TUMORBOARD_ENABLED:-true}
+      - PUBLIC_NAV_DNPM_ENABLED=${PUBLIC_NAV_DNPM_ENABLED:-true}
       - PUBLIC_NAV_CONSULTATION_ENABLED=${PUBLIC_NAV_CONSULTATION_ENABLED:-true}
       - PUBLIC_NAV_STATUS_ENABLED=${PUBLIC_NAV_STATUS_ENABLED:-true}
       - PUBLIC_NAV_SURVIVAL_ENABLED=${PUBLIC_NAV_SURVIVAL_ENABLED:-true}
@@ -303,6 +307,7 @@ services:
       - ADDRESS=mongodb://ovis-backend-database-mongodb:27017
       - CATALOGUE_PATH=/app/generated/ovis-catalogue.json
       - PREPROCESSOR_NODE_HEAP_MB=${PREPROCESSOR_NODE_HEAP_MB:-32768}
+      - OVIS_DNPM_ENABLED=${OVIS_DNPM_ENABLED:-false}
       - OVIS_PREPROC_DECEASED_KEYWORDS=${OVIS_PREPROC_DECEASED_KEYWORDS:-}
       - OVIS_PREPROC_REZIDIV_PREFIXES=${OVIS_PREPROC_REZIDIV_PREFIXES:-}
       - OVIS_PREPROC_REZIDIV_CANONICAL=${OVIS_PREPROC_REZIDIV_CANONICAL:-}
@@ -345,9 +350,13 @@ services:
     command: ["node", "./Preprocessing/catalogue-service.mjs"]
 
   ovis-backend-data-import:
-    restart: unless-stopped
+    extends:
+      file: ./Setup/Import/compose-adapters.yaml
+      service: ${OVIS_IMPORT_MODE:-demo}-${OVIS_IMPORT_CREDENTIAL_MODE:-env-file}
     build: 
       context: ./Backend/Data-Import/${OVIS_IMPORT_MODE:-demo}
+      additional_contexts:
+        import_common: ./Backend/Data-Import/import-common
       dockerfile: Dockerfile
       args:
         HTTP_PROXY: ${OVIS_HTTP_PROXY:-}
@@ -359,7 +368,6 @@ services:
     depends_on:
       ovis-backend-mongodb-data-preprocessing:
         condition: service_healthy
-    env_file: .env
     environment:
       - HTTP_PROXY=${OVIS_HTTP_PROXY:-}
       - HTTPS_PROXY=${OVIS_HTTPS_PROXY:-}
@@ -367,17 +375,11 @@ services:
       - http_proxy=${OVIS_HTTP_PROXY:-}
       - https_proxy=${OVIS_HTTPS_PROXY:-}
       - no_proxy=${OVIS_NO_PROXY:-}
-      - CREDOS_EXPORT_DIR=/input/CREDOSExportFiles
-      - CREDOS_IMPORTER_NODE_HEAP_MB=${CREDOS_IMPORTER_NODE_HEAP_MB:-8192}
-      - STUDY_SYSTEM=${STUDY_SYSTEM:-}
-      - STUDY_ULM_DIR=/input/UTMSExportFiles
+      - OVIS_OMOCK_FILE=${OVIS_OMOCK_FILE:-/input/omock.json}
+      - OVIS_PREPROCESSOR_URL=${OVIS_PREPROCESSOR_URL:-http://ovis-backend-mongodb-data-preprocessing:9000/omock}
     volumes:
       # Optional: bind-mount for site-provided omock.json (only used if present)
       - ${OVIS_SITE_OMOCK_FILE:-./omock.json}:/input/omock.json:ro
-      # CREDOS .txt exports (used by OVIS_IMPORT_MODE=credos)
-      - ./Backend/Data-Import/credos/CREDOSExportFiles:/input/CREDOSExportFiles:ro
-      # UTMS .txt exports for CREDOS/Ulm study import
-      - ./Backend/Data-Import/credos/UTMSExportFiles:/input/UTMSExportFiles:ro
       
   # Authentication Services
   postgres:

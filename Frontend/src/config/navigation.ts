@@ -1,4 +1,5 @@
 import { env } from '$env/dynamic/public';
+import { dnpmEnabled } from './dnpm';
 
 const flag = (value: string | undefined, fallback: boolean) => {
   if (value == null || value.trim() === '') return fallback;
@@ -30,6 +31,7 @@ export const navConfig = {
   timeline: {
     progress: flag(env.PUBLIC_NAV_PROGRESS_ENABLED, true),
     tumorboard: flag(env.PUBLIC_NAV_TUMORBOARD_ENABLED, true),
+    dnpm: dnpmEnabled && flag(env.PUBLIC_NAV_DNPM_ENABLED, true),
     consultation: flag(env.PUBLIC_NAV_CONSULTATION_ENABLED, true),
     status: flag(env.PUBLIC_NAV_STATUS_ENABLED, true)
   },

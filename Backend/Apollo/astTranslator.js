@@ -779,6 +779,15 @@ async function targetQueryUncached(db, node, targetSystem, universe, options, ne
 		const local = localQuery(node, targetSystem, options);
 		return negated ? combineLogicalClauses('NOR', [local]) : local;
 	}
+	// DNPM consent can belong to a patient without a tumour assignment. Resolve
+	// patient-only predicates by the imported patID; diagnosis/other predicates
+	// still require the normal tumour link and must never be inferred by patient.
+	if (targetSystem === 'dnpm' && system === 'patient') {
+		const local = localQuery(node, 'patient', options);
+		const query = negated ? combineLogicalClauses('NOR', [local]) : local;
+		const ids = await distinctValues(db, 'patient', 'patID', query, options);
+		return { patID: { $in: flattenIDs(ids) } };
+	}
 	if (system) {
 		const ids = await matchingMixedTumorIDs(db, node, universe, options, negated);
 		return { tumorID: { $in: [...ids] } };

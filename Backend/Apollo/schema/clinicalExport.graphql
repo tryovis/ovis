@@ -1,7 +1,7 @@
 module.exports = `#graphql
   enum ExportCollection {
     patient diagnosis therapy radiation histology tnm progress metastasis
-    tumorBoard consultation status molecularMarker bioMaterial studyPatient
+    tumorBoard dnpm consultation status molecularMarker bioMaterial studyPatient
     supplementary diagnostic study kaplanMeier followUp
   }
 

@@ -55,6 +55,7 @@ const datasetIds = [
 	'progress',
 	'metastasis',
 	'tumorBoard',
+	'dnpm',
 	'consultation',
 	'status',
 	'molecularMarker',

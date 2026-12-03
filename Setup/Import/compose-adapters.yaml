@@ -1,0 +1,109 @@
+# Used by both the source and image Compose stacks. An unsupported adapter /
+# credential-mode combination must fail configuration, never revert to env.
+services:
+  # "extends" resolves paths relative to this Compose file.
+  credos-files-keep:
+    volumes:
+      - ../../Backend/Data-Import/credos/CREDOSExportFiles:/input/CREDOSExportFiles:ro
+      - ../../Backend/Data-Import/credos/UTMSExportFiles:/input/UTMSExportFiles:ro
+  credos-files-delete:
+    volumes:
+      - ../../Backend/Data-Import/credos/CREDOSExportFiles:/input/CREDOSExportFiles:rw
+      - ../../Backend/Data-Import/credos/UTMSExportFiles:/input/UTMSExportFiles:rw
+  tum-files-keep:
+    volumes:
+      - ../../Backend/Data-Import/onkostar/UTMSData:/app/UTMSData:ro
+      - ../../Backend/Data-Import/credos/UTMSExportFiles:/input/UTMSExportFiles:ro
+  tum-files-delete:
+    volumes:
+      - ../../Backend/Data-Import/onkostar/UTMSData:/app/UTMSData:rw
+      - ../../Backend/Data-Import/credos/UTMSExportFiles:/input/UTMSExportFiles:rw
+  demo-env-file:
+    restart: unless-stopped
+
+  credos-env-file:
+    extends:
+      service: credos-files-${OVIS_IMPORT_FILE_POLICY:-keep}
+    restart: unless-stopped
+    environment:
+      CREDOS_EXPORT_DIR: /input/CREDOSExportFiles
+      OVIS_IMPORT_FILE_POLICY: ${OVIS_IMPORT_FILE_POLICY:-keep}
+      CREDOS_IMPORTER_NODE_HEAP_MB: ${CREDOS_IMPORTER_NODE_HEAP_MB:-8192}
+      CREDOS_OMOCK_OUTPUT: ${CREDOS_OMOCK_OUTPUT:-/shared/omock.json}
+      OVIS_UPLOAD_TIMEOUT_MS: ${OVIS_UPLOAD_TIMEOUT_MS:-30000}
+      STUDY_SYSTEM: ${STUDY_SYSTEM:-}
+      STUDY_ULM_DIR: /input/UTMSExportFiles
+
+  ccp-env-file:
+    restart: unless-stopped
+    environment:
+      FHIR_SERVER_URL: ${FHIR_SERVER_URL-http://bridgehead-ccp-blaze:8080/fhir}
+      FHIR_USERNAME: ${FHIR_USERNAME:-}
+      FHIR_PASSWORD: ${FHIR_PASSWORD:-}
+      ICD10_FILTER: ${ICD10_FILTER:-}
+
+  onkostar-env-file:
+    extends:
+      service: tum-files-${OVIS_IMPORT_FILE_POLICY:-keep}
+    restart: unless-stopped
+    environment:
+      <<: &onkostar-settings
+        OVIS_IMPORT_FILE_POLICY: ${OVIS_IMPORT_FILE_POLICY:-keep}
+        ONKOSTAR_DB_HOST: ${ONKOSTAR_DB_HOST:-}
+        ONKOSTAR_DB_PORT: ${ONKOSTAR_DB_PORT:-3306}
+        # An explicitly empty value disables the filter; unset means 4.
+        ONKOSTAR_PATIENTENSTAEMME: ${ONKOSTAR_PATIENTENSTAEMME-4}
+        wuerzburgTBExtension: ${wuerzburgTBExtension:-false}
+        STUDY_SYSTEM: ${STUDY_SYSTEM:-}
+        STUDY_TUM_DIR: ${STUDY_TUM_DIR:-}
+        UTMS_DB_HOST: ${UTMS_DB_HOST:-}
+        UTMS_DB_PORT: ${UTMS_DB_PORT:-3306}
+        UTMS_DB_NAME: ${UTMS_DB_NAME:-}
+      ONKOSTAR_DB_USER: ${ONKOSTAR_DB_USER:-}
+      ONKOSTAR_DB_PASSWORD: ${ONKOSTAR_DB_PASSWORD:-}
+      UTMS_DB_USER: ${UTMS_DB_USER:-}
+      UTMS_DB_PASSWORD: ${UTMS_DB_PASSWORD:-}
+
+  onkostar-encrypted-file:
+    extends:
+      service: tum-files-${OVIS_IMPORT_FILE_POLICY:-keep}
+    restart: "no"
+    ulimits:
+      core: 0
+    command: ["/bin/sh", "/app/import.sh", "--when-unlocked"]
+    environment:
+      <<: *onkostar-settings
+      OVIS_IMPORT_CREDENTIAL_MODE: encrypted-file
+      # Flag stale plaintext without passing either value into Docker.
+      OVIS_LEGACY_DB_PASSWORD_PRESENT: "${ONKOSTAR_DB_PASSWORD:+1}${UTMS_DB_PASSWORD:+1}"
+    volumes:
+      - type: bind
+        source: /run/ovis-import
+        target: /run/ovis-import
+        read_only: true
+        bind:
+          create_host_path: true
+
+  onkostar-prompt-per-import:
+    extends:
+      service: tum-files-${OVIS_IMPORT_FILE_POLICY:-keep}
+    restart: "no"
+    ulimits:
+      core: 0
+    command: ["/bin/sh", "/app/import.sh", "--manual-standby"]
+    environment:
+      <<: *onkostar-settings
+      OVIS_IMPORT_CREDENTIAL_MODE: prompt-per-import
+      OVIS_LEGACY_DB_PASSWORD_PRESENT: "${ONKOSTAR_DB_PASSWORD:+1}${UTMS_DB_PASSWORD:+1}"
+
+  # Existing site .env files may still select the original names.
+  demo-env:
+    extends: { service: demo-env-file }
+  credos-env:
+    extends: { service: credos-env-file }
+  ccp-env:
+    extends: { service: ccp-env-file }
+  onkostar-env:
+    extends: { service: onkostar-env-file }
+  onkostar-age:
+    extends: { service: onkostar-encrypted-file }

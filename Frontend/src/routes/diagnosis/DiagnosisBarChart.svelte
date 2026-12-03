@@ -4,7 +4,7 @@
 	let exportContext: ExportContext = {};
 	import { Chart, registerables } from 'chart.js';
 	import type { ChartConfiguration, ChartDataset } from 'chart.js';
-	import { onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { get } from 'svelte/store';
 	import noUiSlider from 'nouislider';
 	import '../../nouislider.css';
@@ -19,19 +19,16 @@
 	import 'jszip/dist/jszip';
 	import { createTable, changeRowCount } from '../../tableBuilder';
 	import type { LensDataPasser } from '@samply/lens';
-	import { reloadOnly } from '../../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../../store/reloadStore';
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import { configStore } from '../../store/configStore';
 	import { addUserFilter } from '../../components/UserFilter';
 	import { iconPath } from '$lib/path-utils';
 	import { getDiagnosisBarChartClickFilterTarget } from './diagnosisBarChartFilterTarget';
-	import {
-		isDiagnosisLegendItemHidden,
-		toggleDiagnosisLegendItemVisibility
-	} from './diagnosisBarChartLegendState';
 	import { addChartQueryItem } from '../../tableFilterItems';
 	import { copyFilterValue } from '$lib/copy-filter-value';
 	import { getDiagnosisChartDateRange } from './diagnosisDateRange.js';
+	import { createDiagnosisBarChartTableClickHandlers } from './diagnosisBarChartTableFilters.js';
 	let filterActive = true;
 
 	// Abonnieren des filterActiveStore und den Wert aktualisieren
@@ -110,6 +107,7 @@
 	let showChart: boolean;
 	let showTop5: boolean;
 	let chartLoadToken = 0;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
 
 	maxStore.subscribe((value: any) => {
 		({ maximizeDiagnosisBarChart } = value);
@@ -199,12 +197,17 @@
 	let filter = JSON.stringify({ operand: 'OR', children: [] });
 	let abscissaKey = '';
 
+	async function refreshDiagnosisChart() {
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
+		if (filterActive) {
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
+		}
+		filter = JSON.stringify(await addUserFilter(JSON.parse(activeFilter)));
+		await createBarChart();
+	}
+
 	onMount(async () => {
 		await import('@samply/lens');
-		if (filterActive) {
-			filter = JSON.stringify(dataPasser.getAstAPI());
-		}
-		filter = JSON.stringify(await addUserFilter(JSON.parse(filter)));
 		mounted = false;
 
 		configStore.subscribe((value: any) => {
@@ -229,7 +232,16 @@
 					: 'diagnosisDate'
 				: null;
 
-		createBarChart();
+		await refreshDiagnosisChart();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(refreshDiagnosisChart);
+	});
+
+	onDestroy(() => {
+		chartLoadToken += 1;
+		unsubscribeFilterRefresh?.();
+		destroySlider();
+		chartInstance?.destroy();
+		destroyDiagnosisBarChartTable();
 	});
 
 	async function handleMaximized(event: any) {
@@ -272,7 +284,14 @@
 		const requestedSelectedGender = selectedGender;
 		const requestedSelectedFeature = selectedFeature;
 		const requestedSelectedAbscissa = selectedAbscissa;
-		const requestedAbscissaKey = abscissaKey;
+		// Resolve each request from the stable axis value, not a translated or stale label.
+		const requestedAbscissaKey =
+			requestedSelectedAbscissa.value === 'none'
+				? null
+				: requestedSelectedAbscissa.value === 'ICD_ICD10_3'
+				? 'ICD_ICD10_3'
+				: 'diagnosisDate';
+		abscissaKey = requestedAbscissaKey;
 		const requestedShowTop5 = showTop5;
 		const requestedFilter = filter;
 
@@ -323,7 +342,7 @@
 				let description = inputArray.groups[i].description;
 
 				tableData.push({
-					[requestedAbscissaKey]: category,
+					category,
 					gender: gender,
 					[requestedSelectedFeature.value + 'Text']: description,
 					[requestedSelectedFeature.value]: label,
@@ -335,7 +354,7 @@
 			String(row[requestedSelectedFeature.value + 'Text'] ?? '').trim()
 		);
 		columns = [
-			{ data: requestedAbscissaKey }, //selectedAbscissa.label
+			{ data: 'category' }, //selectedAbscissa.label
 			{ data: 'gender' }, //Geschlecht
 			{ data: requestedSelectedFeature.value }, //Feature
 			...(showLongTextColumn ? [{ data: requestedSelectedFeature.value + 'Text' }] : []), //Langtext
@@ -351,7 +370,21 @@
 			tableData,
 			columns,
 			tableShownRows,
-			showLongTextColumn ? sortingIndex : sortingIndexWithoutLongText
+			showLongTextColumn ? sortingIndex : sortingIndexWithoutLongText,
+			null,
+			true,
+			{
+				cellClickHandlers: createDiagnosisBarChartTableClickHandlers(
+					requestedSelectedFeature.value,
+					requestedAbscissaKey,
+					requestedSelectedGender,
+					(queryItem) => {
+						addItem(queryItem);
+						void copyFilterValue(queryItem.values[0].name);
+						reloadOnly();
+					}
+				)
+			}
 		);
 
 		if (requestedShowTop5) {
@@ -482,15 +515,31 @@
 										fillStyle: colorHashMap[label], // Fügen Sie die Farbe zum Label hinzu
 										fontColor: legendTextColor,
 										lineWidth: 0,
-										hidden: isDiagnosisLegendItemHidden(chart, label)
+										hidden: false
 									};
 								});
 
 								return updatedLabels;
 							}
 						},
-						onClick: (e, legendItem, legend) => {
-							toggleDiagnosisLegendItemVisibility(legend.chart, legendItem);
+						onClick: (_event, legendItem) => {
+							const label = legendItem.text;
+							if (!inputArray.groups.some((group) => group.label === label)) return;
+							const target = getDiagnosisBarChartClickFilterTarget(requestedSelectedFeature.value);
+							const isOther = label === 'Sonstige';
+							const values = isOther
+								? [...new Set(inputArray.groups.filter((group) => group.label !== 'Sonstige').map((group) => group.label))]
+								: [label];
+							for (const value of values) {
+								addItem({
+									id: '-', key: (isOther ? '!' : '') + target.key,
+									name: target.key, system: target.system,
+									type: isOther ? 'NEQUALS' : 'EQUALS',
+									values: [{ name: value, value, queryBindId: '-' }]
+								});
+							}
+							void copyFilterValue(label);
+							reloadOnly();
 						}
 					}
 				},
@@ -636,12 +685,18 @@
 		destroySlider();
 		slider = document.getElementById('slider-round') as any; // 'as any' Typumwandlung
 		if (!slider) return false;
-		let sliderMaxValue = inputArray.category.length - 1;
+		const sliderMaxValue = Math.max(0, inputArray.category.length - 1);
 		if (resetSliderRange) {
 			leftSlider = Math.max(sliderMaxValue - 15, 0);
 			rightSlider = sliderMaxValue;
 			selectedAbscissaChanged = false;
 		}
+		leftSlider = Math.max(0, Math.min(leftSlider, sliderMaxValue));
+		rightSlider = Math.max(leftSlider, Math.min(rightSlider, sliderMaxValue));
+		minSliderLabel = inputArray.category[leftSlider];
+		maxSliderLabel = inputArray.category[rightSlider];
+		// noUiSlider rejects min === max; a single cohort has no range to select.
+		if (sliderMaxValue === 0) return true;
 		noUiSlider.create(slider, {
 			start: [leftSlider, rightSlider],
 			range: {
@@ -660,8 +715,6 @@
 			sliderChanged = !sliderChanged; //slider Changed wird nur benötigt für reactive verhalten
 		});
 
-		minSliderLabel = inputArray.category[leftSlider];
-		maxSliderLabel = inputArray.category[rightSlider];
 		return true;
 	}
 </script>

@@ -87,6 +87,54 @@ to test table columns, category charts, filters and CSV exports.
 
 ## Refreshing a local demo
 
+### Extended MTB information
+
+The bundled omock contains 30 synthetic molecular tumour boards (43 tumour
+boards in total) and 125 DNPM source records. They cover internal/external
+meetings, presentation modes, targets, consent, withdrawal, renewed consent and
+missing information. The extended view replaces its time chart with the Therapy history table;
+the ordinary Tumorboard page retains its time chart.
+
+The extended table omits internal/external and the diagnosis organisational unit.
+Molecular report dates remain in the existing molecular diagnostics view and are omitted
+from the extended MTB table.
+The histology table shows the performing pathological institute and location, with
+columns ordered as Mix, I/E, Patho. after the histology date. Synthetic
+pathology origins and 28 additional marker results exercise these fields and repeated dates.
+The legacy synthetic referrer/analysis-recommendation/targeting fields
+are not displayed in this view. Rationale therapy recommendation is intentionally
+empty until Würzburg clarifies whether it means a separate field or the existing
+recommendation text. NCT-MASTER and molecular counselling demo values remain synthetic.
+Rationale and NCT-MASTER retain red headings for the Munich schema comparison.
+Molecular counselling has a normal heading and Ja/Nein demo values, matching its
+existing Würzburg SQL connection. It remains separate from MV consent.
+
+The extended table displays plausible synthetic MTB free text in `originalRecommendation`
+(the import field for `dk_tumorkonferenz.empfehlung`). The ordinary TB table retains
+the existing HO/OP/CH/ST combinations. DNPM protocol excerpts are kept separate.
+Free text and report dates are not categorical chart choices.
+
+Thirty synthetic `therapyLine` source rows (`930001`–`930030`) cover ten tumours,
+with three documented lines per tumour and examples with missing start, end or
+substances. They are displayed directly from the `dnpm` collection in Therapy history,
+with PID/TID and the clinical columns Line, Start, End, Substances. The stored
+line number is displayed unchanged. No standard
+therapy rows, MTB dates or recommendations are used to reconstruct these entries.
+The table follows the current cohort independently of the MTB-only scope below it.
+Targets display Target gefunden / Kein Target gefunden. Human genetics displays
+Ja / Nein. Both status columns omit date prefixes and deduplicate repeated values.
+
+For the isolated DNPM demo, wait until preprocessing is idle, then refresh the
+tumour board and DNPM collections, the diagnosis MTB flags and the catalogue:
+
+```sh
+docker compose -f compose.dnpm-demo.yaml exec -T ovis-backend-mongodb-data-preprocessing node ./Preprocessing/preprocessor.mjs tumorBoard dnpm diagnosis histology molecularMarker
+docker compose -f compose.dnpm-demo.yaml exec -T ovis-backend-mongodb-data-preprocessing node ./createCatalog.mjs
+```
+
+This stack mounts the bundled omock directly. Reload the browser after the import;
+the table's page size continues to follow the available panel height.
+
 ### Progress report IDs
 
 All 5,589 progress records contain a unique synthetic `reportID`, from

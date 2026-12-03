@@ -142,7 +142,7 @@ test('detail and category table cells carry scope before selecting their value',
 		const context = vm.createContext({
 			moment: () => ({ isValid: () => false }),
 			copyFilterValue() {},
-			addItem: (item) => added.push(item),
+			addItem: (_dataPasser, item) => added.push(item),
 			reloadOnly: () => {},
 			console: { log: () => {} }
 		});
@@ -153,6 +153,7 @@ test('detail and category table cells carry scope before selecting their value',
 			'Durchgeführt',
 			0,
 			'therapy',
+			null,
 			true,
 			() => applyFixedFilterSelection(lens.dataPasser, scope)
 		);
@@ -193,6 +194,7 @@ test('opening date and number pickers defers scope until confirmation', () => {
 			key === 'tumorID' ? '1' : '01.01.2024',
 			0,
 			'therapy',
+			null,
 			true,
 			() => {
 				applied += 1;

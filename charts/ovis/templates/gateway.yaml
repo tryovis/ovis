@@ -1,0 +1,115 @@
+{{- if .Values.gateway.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ovis.fullname" . }}-gateway
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      server_name _;
+      client_max_body_size {{ .Values.frontend.env.BODY_SIZE_LIMIT }};
+      proxy_buffer_size 32k;
+      proxy_buffers 8 64k;
+      proxy_busy_buffers_size 128k;
+
+      # Canonical browser origin, including the port used by port-forward.
+      # Never trust a browser-supplied X-Forwarded-* header.
+      proxy_set_header Host {{ (urlParse .Values.publicOrigin).host }};
+      proxy_set_header X-Forwarded-Host {{ (urlParse .Values.publicOrigin).host }};
+      proxy_set_header X-Forwarded-Proto {{ (urlParse .Values.publicOrigin).scheme }};
+      {{- $originPort := regexFind ":[0-9]+$" (urlParse .Values.publicOrigin).host | trimPrefix ":" }}
+      proxy_set_header X-Forwarded-Port {{ default (ternary "443" "80" (eq (urlParse .Values.publicOrigin).scheme "https")) $originPort }};
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $remote_addr;
+      proxy_read_timeout 75s;
+
+      location = /healthz { return 200 'ok'; }
+      # Catalogue access must go through the authenticated frontend API.
+      location ~ /ovis-catalogue[.]json$ { return 404; }
+      location / {
+        proxy_pass http://ovis-frontend:{{ .Values.frontend.service.port }};
+      }
+      {{- if .Values.auth.enabled }}
+      location /express/ {
+        proxy_pass http://express-auth:5000/;
+      }
+      {{- end }}
+      {{- if .Values.keycloak.enabled }}
+      location /keycloak/ {
+        proxy_pass http://keycloak:8080/keycloak/;
+      }
+      {{- end }}
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ovis.fullname" . }}-gateway
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ovis.selectorLabels" . | nindent 6 }}
+      app: ovis-gateway
+  template:
+    metadata:
+      labels:
+        {{- include "ovis.selectorLabels" . | nindent 8 }}
+        app: ovis-gateway
+      annotations:
+        checksum/config: {{ printf "%s-%v-%v-%v-%s" .Values.publicOrigin .Values.auth.enabled .Values.keycloak.enabled .Values.frontend.service.port .Values.frontend.env.BODY_SIZE_LIMIT | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: nginx
+          image: "{{ .Values.gateway.image.registry }}/{{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "ovis.fullname" . }}-gateway
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ovis.fullname" . }}-gateway
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ovis.selectorLabels" . | nindent 4 }}
+    app: ovis-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+{{- end }}

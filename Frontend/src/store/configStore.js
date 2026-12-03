@@ -1,9 +1,6 @@
 import { writable } from 'svelte/store';
-import TherapyGeneralComplicationChart from '../routes/therapy-general/TherapyGeneralComplicationChart.svelte';
 import { t, locale, locales } from "../store/languageStore";
 import { get } from "svelte/store";
-import SurvivalKaplanMeierChart from '../routes/survival/SurvivalKaplanMeierChart.svelte';
-import SurvivalFollowUpAssessment from '../routes/survival/SurvivalFollowUpAssessment.svelte';
 import { applyChartDisplayPreferencesToConfig } from './chartDisplayPreferences.js';
 import { variantStore } from './variantStore';
 
@@ -94,6 +91,12 @@ export const configStore = writable({
     TumorboardChartShowLogarithm: false,
     TumorboardChartInitialDropdown: "type",
 
+    ExtendedMtbChartShowChart: true,
+    ExtendedMtbChartShowTop5: true,
+    ExtendedMtbChartShowNull: false,
+    ExtendedMtbChartShowLogarithm: false,
+    ExtendedMtbChartInitialDropdown: "dnpmMvConsentStatus",
+
     StudyChartShowChart: true,
     StudyChartShowTop5: true,
     StudyChartShowNull: false,
@@ -134,6 +137,13 @@ export const configStore = writable({
     TumorboardTimeChartMedian:"indicatorDeactivated",
     TumorboardTimeChartEvent:"all",
     TumorboardTimeChartDropdown:"type",
+
+    ExtendedMtbTimeChartShowLogarithm: false,
+    ExtendedMtbTimeChartTimeUnit: "years",
+    ExtendedMtbTimeChartDatediff: false,
+    ExtendedMtbTimeChartMedian: "indicatorDeactivated",
+    ExtendedMtbTimeChartEvent: "all",
+    ExtendedMtbTimeChartDropdown: "type",
 
     DiagnosisBodymapShowLogarithm: false,
     DiagnosisBodymapShowChart: true,

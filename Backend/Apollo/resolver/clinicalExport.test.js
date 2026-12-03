@@ -91,6 +91,7 @@ function pipeline(documents, stages) {
 }
 
 const datasets = [
+	'dnpm',
 	'patient',
 	'diagnosis',
 	'therapy',
@@ -530,10 +531,10 @@ test('new clinical dataset IDs work and invalid pagination fails before reading'
 	const f = await fixture(
 		t,
 		Object.fromEntries(
-			['diagnostic', 'study', 'kaplanMeier', 'followUp'].map((id) => [id, [{ _id: 1, custom: id }]])
+			['diagnostic', 'study', 'kaplanMeier', 'followUp', 'dnpm'].map((id) => [id, [{ _id: 1, custom: id }]])
 		)
 	);
-	for (const id of ['diagnostic', 'study', 'kaplanMeier', 'followUp'])
+	for (const id of ['diagnostic', 'study', 'kaplanMeier', 'followUp', 'dnpm'])
 		assert.equal(parseRows(await f.rows(id))[0].custom, id);
 	const before = f.calls.length;
 	for (const options of [{ offset: -1 }, { limit: 0 }, { limit: 1001 }])

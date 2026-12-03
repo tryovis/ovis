@@ -4,6 +4,12 @@ All notable public changes to OVIS are documented here.
 
 This GitHub repository is the public open-source distribution of OVIS. Development happens in an internal GitLab repository, and public updates are published here after the source tree is sanitized for open-source release.
 
+## Unreleased
+
+- Standard Compose importers receive only their adapter's settings. Linux ONKOSTAR
+  installations can opt in to encrypted source logins, including UTMS/LMU, and
+  unlock them once per boot with `sh init.sh`. The script also protects `.env` and can transfer existing logins into age or restore them after passphrase entry. The import starts automatically. See the [operator guide](Setup/Import/README.md).
+
 ## 1.5.0 - 2026-10-13
 
 ### Export

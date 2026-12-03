@@ -21,6 +21,7 @@ export function getNavigationAvailability(
 		'therapy-other': config.therapy.other,
 		progress: config.timeline.progress,
 		tumorboard: config.timeline.tumorboard,
+		dnpm: config.timeline.dnpm && !isCCP,
 		consultation: config.timeline.consultation && !isCCP,
 		status: config.timeline.status,
 		survival: config.survival.enabled,

@@ -32,7 +32,7 @@ function harness() {
 	const frames = [];
 	const writes = [];
 	const settings = { aoColumns: [{ type: 'string' }], bDestroying: false };
-	const cell = { isConnected: true };
+	const cell = { isConnected: true, closest: () => null };
 	const context = vm.createContext({
 		requestAnimationFrame: (callback) => frames.push(callback),
 		jQuery: (node) => {

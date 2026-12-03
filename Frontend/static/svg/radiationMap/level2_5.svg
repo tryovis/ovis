@@ -4,7 +4,7 @@
 <svg
    width="800"
    height="420"
-   viewBox="0 0 211.66667 111.125"
+   viewBox="0 0 800 420"
    version="1.1"
    id="svg8"
    inkscape:version="1.2.2 (732a01da63, 2022-12-09)"
@@ -64,7 +64,8 @@
       </cc:Work>
     </rdf:RDF>
   </metadata>
-  <g
+  <g id="bodymap-artwork" transform="translate(0,0.00000331) scale(3.7795275)">
+<g
      inkscape:label="Layer 1"
      inkscape:groupmode="layer"
      id="layer1">
@@ -217,5 +218,6 @@
            style="fill:none;stroke:#000000;stroke-width:0.505;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1" />
       </g>
     </g>
+  </g>
   </g>
 </svg>

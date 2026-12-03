@@ -26,7 +26,11 @@
   </script>
   
   
-    <div class:grid-container-progress="{!maximizeMolecularMarkerChart && !maximizeMolecularMarkerTable}">
+    <div
+      class="maximizable-page-layout"
+      class:grid-container-progress="{!maximizeMolecularMarkerChart && !maximizeMolecularMarkerTable}"
+      class:maximized-page-layout="{maximizeMolecularMarkerChart || maximizeMolecularMarkerTable}"
+    >
       <div class="table-chart box_style box_level2" style="display: {!maximizeMolecularMarkerChart ? 'block' : 'none'}">
         <MolecularMarkerTable />
       </div>

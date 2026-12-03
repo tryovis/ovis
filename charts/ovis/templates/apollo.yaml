@@ -1,0 +1,137 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ovis.fullname" . }}-apollo
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: ovis-apollo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # single instance, no state but keeps upgrade clean
+  selector:
+    matchLabels:
+      {{- include "ovis.selectorLabels" . | nindent 6 }}
+      app: ovis-apollo
+  template:
+    metadata:
+      labels:
+        {{- include "ovis.selectorLabels" . | nindent 8 }}
+        app: ovis-apollo
+      {{- with .Values.apollo.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- include "ovis.waitForMongo" (dict "root" . "image" .Values.apollo.image) | nindent 8 }}
+      containers:
+        - name: apollo
+          image: "{{ .Values.apollo.image.registry }}/{{ .Values.apollo.image.repository }}:{{ .Values.apollo.image.tag }}"
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: 4001
+              protocol: TCP
+          env:
+            # network env vars
+            - name: HTTP_PROXY
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: HTTPS_PROXY
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: NO_PROXY
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            - name: http_proxy
+              value: {{ .Values.network.env.HTTP_PROXY | quote }}
+            - name: https_proxy
+              value: {{ .Values.network.env.HTTPS_PROXY | quote }}
+            - name: no_proxy
+              value: {{ .Values.network.env.NO_PROXY | quote }}
+            # application env vars
+            - name: CORS_ORIGIN
+              value: "*"
+            - name: DB
+              value: {{ .Values.apollo.env.DB | quote }}
+            - name: OVIS_IMPORT_MODE
+              value: {{ .Values.import.importMode | quote }}
+            - name: PUBLIC_LOGIN_ENABLED
+              value: {{ .Values.apollo.env.PUBLIC_LOGIN_ENABLED | quote }}
+            - name: PUBLIC_SYSTEM_START_LANGUAGE
+              value: {{ .Values.apollo.env.PUBLIC_SYSTEM_START_LANGUAGE | quote }}
+            - name: PUBLIC_SYSTEM_COLOR_THEME
+              value: {{ .Values.apollo.env.PUBLIC_SYSTEM_COLOR_THEME | quote }}
+            # keycloak env vars
+            - name: KEYCLOAK_URL
+              value: {{ include "ovis.keycloakUrl" . | quote }}
+            - name: KEYCLOAK_REALM
+              value: {{ .Values.keycloak.realm | quote }}
+            - name: KEYCLOAK_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.oidcSecret" . }}
+                  key: clientId
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ovis.oidcSecret" . }}
+                  key: clientSecret
+            - name: KEYCLOAK_ISSUER
+              value: {{ include "ovis.keycloakIssuer" . | quote }}
+            # cox env vars
+            - name: COX_R_URL
+              value: http://ovis-backend-cox:8000
+            - name: COX_BASELINE_DAYS_BEFORE
+              value: {{ .Values.apollo.env.COX_BASELINE_DAYS_BEFORE | quote }}
+            - name: COX_BASELINE_DAYS_AFTER
+              value: {{ .Values.apollo.env.COX_BASELINE_DAYS_AFTER | quote }}
+            # MongoDB adress
+            - name: ADDRESS
+              value: mongodb://ovis-backend-database-mongodb:27017
+          startupProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /, port: http}
+          livenessProbe:
+            httpGet: {path: /, port: http}
+          resources:
+            {{- toYaml .Values.apollo.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+      {{- with .Values.apollo.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.apollo.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.apollo.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ovis-backend-apollo # hardcoded in application code
+  labels:
+    {{- include "ovis.labels" . | nindent 4 }}
+    app: ovis-apollo
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ovis.selectorLabels" . | nindent 4 }}
+    app: ovis-apollo
+  ports:
+    - name: http
+      port: 4001
+      targetPort: 4001
+      protocol: TCP

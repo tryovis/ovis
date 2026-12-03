@@ -2,6 +2,7 @@
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from 'node:path';
+import { recordSourceFile } from '../import-common/sourceFiles.mjs';
 
 /**
  * Liest eine CREDOS-Exportdatei, die wie CSV aufgebaut ist,
@@ -27,6 +28,7 @@ export async function* iterateCredosDollarFile(filePath, options = {}) {
     onWarning = message => console.warn(message)
   } = options;
 
+  await recordSourceFile(filePath);
   const input = createReadStream(filePath, { encoding });
   const lines = createInterface({
     input,

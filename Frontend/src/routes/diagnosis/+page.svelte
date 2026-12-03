@@ -14,17 +14,19 @@
 	
     // Access the store variables
     let maximizeDiagnosisBarChart: boolean;
+    let maximizeDiagnosisBodymap: boolean;
     let maximizeDiagnosisDiagnosticTable: boolean;
     let maximizeDiagnosisHistologyTable: boolean;
 
 	maxStore.subscribe((value: any) => {
-        ({ maximizeDiagnosisBarChart, maximizeDiagnosisDiagnosticTable, maximizeDiagnosisHistologyTable } = value);
+        ({ maximizeDiagnosisBarChart, maximizeDiagnosisBodymap, maximizeDiagnosisDiagnosticTable, maximizeDiagnosisHistologyTable } = value);
     });
 
 	        //Bei betreten der Seite alle Maximierungen zurücksetzen
 	onMount(async () => {
 		maxStore.update((storeValues) => {
           storeValues.maximizeDiagnosisBarChart = false;
+          storeValues.maximizeDiagnosisBodymap = false;
           storeValues.maximizeDiagnosisDiagnosticTable = false;
           storeValues.maximizeDiagnosisHistologyTable = false;
           return storeValues; 
@@ -33,20 +35,20 @@
 </script>
 
 
-<div class:grid-container-diagnosis-page="{!isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable }" class:grid-container-diagnosis-page-ccp="{isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable}">
+<div class:grid-container-diagnosis-page="{!isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable }" class:grid-container-diagnosis-page-ccp="{isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable}">
 
 
-	<div class="diagnosis-bar-control-panel box_style box_level2" style="display: {!maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable  ? 'block' : 'none'}">
+	<div class="diagnosis-bar-control-panel box_style box_level2" style="display: {!maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable  ? 'block' : 'none'}">
 		<DiagnosisBarChart />
 	</div>
 	<div class="bodymap box_style box_level2" style="display: {!maximizeDiagnosisBarChart && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable  ? 'block' : 'none'}">
 		<DiagnosisBodymap />
 	</div>
-	<div class="histology-table box_style box_level2" style="display: {!maximizeDiagnosisBarChart && !maximizeDiagnosisDiagnosticTable   ? 'block' : 'none'}">
+	<div class="histology-table box_style box_level2" style="display: {!maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable   ? 'block' : 'none'}">
 		<DiagnosisHistologyTable />
 	</div>
 	{#if !isCCP}
-	<div class="diagnostic-table box_style box_level2" style="display: {!maximizeDiagnosisBarChart  && !maximizeDiagnosisHistologyTable  ? 'block' : 'none'}">
+	<div class="diagnostic-table box_style box_level2" style="display: {!maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisHistologyTable  ? 'block' : 'none'}">
 		<DiagnosisDiagnosticTable />
 	</div>
 	{/if}
@@ -60,7 +62,7 @@
 		display: grid;
 		position: relative;
 		height: 100%;
-		grid-template-columns: 35% 25% 39%;
+		grid-template-columns: 41% 19% 39%;
 		grid-template-rows: minmax(0, 55fr) minmax(0, 45fr);
 		grid-template-areas:
 			'diagnosis-bar-control-panel diagnosis-bar-control-panel bodymap'

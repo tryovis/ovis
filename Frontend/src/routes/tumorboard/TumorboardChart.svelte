@@ -1,108 +1,61 @@
 <script lang="ts">
 	import GenericCategoryChart from '../../components/GenericCategoryChart.svelte';
-
 	import { maxStore } from '../../store/maxStore';
-	import { t, locale, locales } from '../../store/languageStore';
+	import { t, locale } from '../../store/languageStore';
 	import { configStore } from '../../store/configStore';
+	import { labels, mtbChartOptions, mtbFilter } from '../dnpm/model';
 
-	let dropdownObject = [
-		{ label: $t('type'), value: 'type' },
-		{ label: $t('presentationMode'), value: 'presentationMode' },
-		{ label: $t('prePost'), value: 'praepost' },
-		{ label: $t('internalExternal'), value: 'tbInternal' },
-		{ label: $t('recommendation'), value: 'recommendation' }
-	];
+	export let extended = false;
+	$: prefix = extended ? 'ExtendedMtbChart' : 'TumorboardChart';
+	$: title = extended
+		? labels[$locale === 'de' ? 'de' : 'en'].categoryTitle
+		: $t('tumorboardChartTitle');
+	$: dropdownObject = extended
+		? mtbChartOptions($t, $locale)
+		: [
+				{ label: $t('type'), value: 'type' },
+				{ label: $t('presentationMode'), value: 'presentationMode' },
+				{ label: $t('prePost'), value: 'praepost' },
+				{ label: $t('internalExternal'), value: 'tbInternal' },
+				{ label: $t('recommendation'), value: 'recommendation' }
+		  ];
+	$: selectedDropdown =
+		extended &&
+		!dropdownObject.some((option) => option.value === $configStore[prefix + 'InitialDropdown'])
+			? 'dnpmMvConsentStatus'
+			: $configStore[prefix + 'InitialDropdown'];
 
-	let maximizeTumorboardChart: boolean;
-	let TumorboardChartShowChart: boolean;
-	let TumorboardChartShowTop5: boolean;
-	let TumorboardChartShowNull: boolean;
-	let TumorboardChartShowLogarithm: boolean;
-	let TumorboardChartInitialDropdown: string;
-
-	maxStore.subscribe((value: any) => {
-		({ maximizeTumorboardChart } = value);
-	});
-
-	configStore.subscribe((value: any) => {
-		TumorboardChartShowChart = value.TumorboardChartShowChart;
-		TumorboardChartShowTop5 = value.TumorboardChartShowTop5;
-		TumorboardChartShowNull = value.TumorboardChartShowNull;
-		TumorboardChartShowLogarithm = value.TumorboardChartShowLogarithm;
-		TumorboardChartInitialDropdown = value.TumorboardChartInitialDropdown;
-	});
-
-	function handleMaximized(event: any) {
-		maximizeTumorboardChart = event.detail.headlineMaximize;
-		maxStore.update((storeValues) => {
-			storeValues.maximizeTumorboardChart = !storeValues.maximizeTumorboardChart;
-			return storeValues;
-		});
+	function setConfig(key: string, value: unknown) {
+		configStore.update((values) => ({ ...values, [prefix + key]: value }));
 	}
-
-	function handleChartToggled(event: any) {
-		TumorboardChartShowChart = event.detail.headlineShowChart;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardChartShowChart = !storeValues.TumorboardChartShowChart;
-			return storeValues;
-		});
-	}
-
-	function handleTop5Toggled(event: any) {
-		TumorboardChartShowTop5 = event.detail.headlineInitialTop5;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardChartShowTop5 = !storeValues.TumorboardChartShowTop5;
-			return storeValues;
-		});
-	}
-
-	function handleNull(event: any) {
-		TumorboardChartShowNull = event.detail.headlineNull;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardChartShowNull = !storeValues.TumorboardChartShowNull;
-			return storeValues;
-		});
-	}
-
-	function handleLogarithmToggled(event: any) {
-		TumorboardChartShowLogarithm = event.detail.headlineInitialLogarithm;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardChartShowLogarithm = !storeValues.TumorboardChartShowLogarithm;
-			return storeValues;
-		});
-	}
-
-	function changedGenericChartDropdown(event: any) {
-		const newDropdownValue = event.detail.initialDropdownValue;
-		TumorboardChartInitialDropdown = newDropdownValue;
-		configStore.update((storeValues) => {
-			storeValues.TumorboardChartInitialDropdown = newDropdownValue;
-			return storeValues;
-		});
+	function handleMaximized() {
+		maxStore.update((values) => ({
+			...values,
+			maximizeTumorboardChart: !values.maximizeTumorboardChart
+		}));
 	}
 </script>
 
 <GenericCategoryChart
 	aspectRatioMin={2}
-	collection={'tumorBoard'}
+	collection="tumorBoard"
+	fixedFilter={extended ? mtbFilter : null}
 	{dropdownObject}
-	headlineTitle={$t('tumorboardChartTitle')}
-	headlineTooltip={'<p><b>' +
-		$t('tumorboardChartTitle') +
-		'</b><hr></p>' +
-		$t('tooltip_GenericChart')}
-	initialDropdownValue={TumorboardChartInitialDropdown}
-	legendPosition={'right'}
-	maxStoreValue={maximizeTumorboardChart}
-	showChartStoreValue={TumorboardChartShowChart}
-	showTop5StoreValue={TumorboardChartShowTop5}
-	showNullStoreValue={TumorboardChartShowNull}
-	showLogarithmStoreValue={TumorboardChartShowLogarithm}
+	headlineTitle={title}
+	headlineTooltip={'<p><b>' + title + '</b><hr></p>' + $t('tooltip_GenericChart')}
+	initialDropdownValue={selectedDropdown}
+	legendPosition="right"
+	maxStoreValue={$maxStore.maximizeTumorboardChart}
+	showChartStoreValue={$configStore[prefix + 'ShowChart']}
+	showTop5StoreValue={$configStore[prefix + 'ShowTop5']}
+	showNullStoreValue={$configStore[prefix + 'ShowNull']}
+	showLogarithmStoreValue={$configStore[prefix + 'ShowLogarithm']}
 	tableShownRowsMin={7}
 	on:maximized={handleMaximized}
-	on:chartToggled={handleChartToggled}
-	on:top5Toggled={handleTop5Toggled}
-	on:nullToggled={handleNull}
-	on:logarithmToggled={handleLogarithmToggled}
-	on:changedGenericChartDropdown={changedGenericChartDropdown}
+	on:chartToggled={(event) => setConfig('ShowChart', event.detail.showChartStoreValue)}
+	on:top5Toggled={(event) => setConfig('ShowTop5', event.detail.showTop5StoreValue)}
+	on:nullToggled={(event) => setConfig('ShowNull', event.detail.showNullStoreValue)}
+	on:logarithmToggled={(event) => setConfig('ShowLogarithm', event.detail.showLogarithmStoreValue)}
+	on:changedGenericChartDropdown={(event) =>
+		setConfig('InitialDropdown', event.detail.initialDropdownValue)}
 />

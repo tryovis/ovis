@@ -6,6 +6,14 @@ import ts from 'typescript';
 import { prepareCategoryChart } from './categoryChartModel.js';
 import { createLatestRequest } from '../lib/latestRequest.js';
 
+const legendScript = ts.transpileModule(
+	fs.readFileSync(new URL('../lib/chartLegendFilter.ts', import.meta.url), 'utf8'),
+	{ compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }
+).outputText;
+const { filterPieLegend } = await import(
+	`data:text/javascript;base64,${Buffer.from(legendScript).toString('base64')}`
+);
+
 const filterSource = fs.readFileSync(new URL('../graphQl/scoped-filter.ts', import.meta.url), 'utf8');
 const filterScript = ts.transpileModule(filterSource, {
 	compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
@@ -68,6 +76,7 @@ function createHarness(fetchCategory, options = {}) {
 		}
 	});
 	const context = vm.createContext({
+		filterPieLegend,
 		Chart: class {
 			static register() {}
 			constructor(_context, config) {
@@ -355,7 +364,9 @@ test('Other excludes exactly the displayed top five when category counts are tie
 	const config = harness.charts.at(-1).config;
 	assert.deepEqual(Array.from(config.data.labels), ['A', 'B', 'C', 'D', 'E', 'Other']);
 
-	config.options.onClick(null, [{ index: 5 }]);
+	config.options.plugins.legend.onClick(null, { index: 5 }, {
+		chart: { options: config.options, getDatasetMeta: () => ({ data: config.data.labels.map(() => ({})) }) }
+	});
 	assert.deepEqual(
 		harness.filters.map((filter) => filter.values[0].value),
 		['A', 'B', 'C', 'D', 'E']

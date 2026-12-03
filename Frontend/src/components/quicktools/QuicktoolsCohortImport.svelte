@@ -3,7 +3,6 @@
     const infoIcon = iconPath('info-outlined.svg');
 
     import { t } from "../../store/languageStore";
-    import * as XLSX from "xlsx";
     import type { LensDataPasser } from "@samply/lens";
     import { onDestroy, onMount } from 'svelte';
     import { reloadOnly } from '../../store/reloadStore.js';
@@ -19,8 +18,15 @@
     let mounted = true;
     onDestroy(() => { mounted = false; });
 
-    const parseIdsFromXlsx = (binary: string) => {
-        const workbook = XLSX.read(binary, { type: "binary" });
+    const readIdsFromFile = async (file: File) => {
+        const name = file.name.toLowerCase();
+        if (name.endsWith('.csv') || name.endsWith('.txt')) {
+            return parseIdsFromText(await file.text()).idsRaw;
+        }
+        if (!name.endsWith('.xlsx')) throw new Error('Unsupported file format');
+
+        const [XLSX, contents] = await Promise.all([import('xlsx'), file.arrayBuffer()]);
+        const workbook = XLSX.read(contents, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         const firstSheet = workbook.Sheets[firstSheetName];
         const sheetData = XLSX.utils.sheet_to_json(firstSheet, { header: 1 });
@@ -37,10 +43,12 @@
         return idsRaw;
     };
 
-    const applyPatIdsToAst = async (idsRaw: readonly string[]) => {
-        if (!idsRaw.length || importing) return;
+    const importPatients = async (input: File | readonly string[]) => {
+        if (importing) return;
         importing = true;
         try {
+            const idsRaw = input instanceof File ? await readIdsFromFile(input) : input;
+            if (!mounted || !idsRaw.length) return;
             const ids = [...new Set(idsRaw)];
             const matches = await resolvePatientImportIds(ids);
             if (!mounted) return;
@@ -63,7 +71,7 @@
     const handlePaste = (event: ClipboardEvent) => {
         const parsed = parseIdsFromPasteEvent(event);
         if (!parsed) return;
-        void applyPatIdsToAst(parsed.idsRaw);
+        void importPatients(parsed.idsRaw);
     };
 
     function uploadCohort(event: Event) {
@@ -72,31 +80,7 @@
         if (!target || !file) return;
         target.value = '';
 
-        const reader = new FileReader();
-        reader.onload = function (e: ProgressEvent<FileReader>) {
-            try {
-                const fileContent = e.target?.result;
-                const ext = (file.name.split('.').pop() || "").toLowerCase();
-
-                if (ext === "csv" || ext === "txt") {
-                    const parsed = parseIdsFromText(String(fileContent ?? ""));
-                    void applyPatIdsToAst(parsed.idsRaw);
-                    return;
-                }
-
-                if (ext === "xlsx") {
-                    void applyPatIdsToAst(parseIdsFromXlsx(String(fileContent ?? "")));
-                    return;
-                }
-
-                console.error("Unsupported file format.");
-            } catch (error) {
-                console.error("Error processing file:", error);
-            }
-        };
-
-        if (file.name.toLowerCase().endsWith(".xlsx")) reader.readAsBinaryString(file);
-        else reader.readAsText(file);
+        void importPatients(file);
     }
 
     onMount(async () => {

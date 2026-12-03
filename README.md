@@ -6,6 +6,32 @@ See [CHANGELOG.md](CHANGELOG.md) for user-facing changes and public release note
 
 ## Getting Started
 
+### Local DNPM demo
+
+The DNPM branch includes an isolated demo with the bundled synthetic `omock.json`:
+
+```bash
+docker compose -f compose.dnpm-demo.yaml up --build -d
+```
+
+Open **http://localhost:5197/dnpm**. The demo uses its own MongoDB and catalogue
+volumes and is bound to loopback only. It runs the normal preprocessor, GraphQL API
+and frontend; the browser does not substitute API responses. Anonymous demo access
+is read-only. Stop it with `docker compose -f compose.dnpm-demo.yaml stop`.
+
+The additional source records in `Backend/Data-Import/demo/omock.json` demonstrate
+30 molecular tumorboard meetings, multiple linked DNPM plans, first MV consent,
+later withdrawal, and missing mappings/values. Patient `12345902`, tumour `3463`,
+shows consent on the July 2024 board and withdrawal on the October 2024 board while
+retaining the same first-consent date. These are synthetic examples, including the
+referrer/rationale/NCT fields, and do not establish production Onkostar mappings.
+The resulting overview fields are stored on the existing `tumorBoard` documents;
+source records and consent history remain in `dnpm`.
+
+An existing nonempty demo database is retained when restarting. After changing the
+fixture, rebuild the affected demo collections using the existing preprocessing
+workflow; simply restarting does not replace already imported data.
+
 ### Prerequisites
 
 *   Docker and Docker Compose 2.30.0 or newer installed (required for the automatic shutdown backup hooks).
@@ -20,7 +46,7 @@ See [CHANGELOG.md](CHANGELOG.md) for user-facing changes and public release note
     cd ovis
     cp .env.example .env
     ```
-    Edit `.env` for your environment. See [Configuration](#configuration) for all variables.
+    Edit `.env` for your environment. On a Linux server run `sh init.sh` as the owner of the checkout to restrict `.env` to its owner (mode `600`), copy the certificates and apply the selected import credential mode. Use an account that can run Docker Compose. See [Configuration](#configuration) for all variables.
 
 2.  **Start Services:**
     ```bash
@@ -85,6 +111,13 @@ docker compose -f compose-image.yaml up -d
 
 `OVIS_PUBLIC_BASE_PATH` and the frontend's Express URL are build-time settings. For a subpath deployment or direct frontend-to-Express mode, use `compose.yaml` or publish a custom frontend image with matching `OVIS_PUBLIC_BASE_PATH`, `NGINX_PROXY_MODE`, `APP_DOMAIN`, and `EXPRESS_PORT` build arguments. Byte-identical frontend bundles or identical image digests are not required when comparing supported configurations, but normalized frontend HTML/public config and behavior should match.
 
+### Kubernetes / Helm (k3s demo)
+
+The optional [Helm deployment](charts/README.md) lives in `charts/` alongside
+the Compose files. It includes demo settings, optional bundled Keycloak with
+PostgreSQL, an external-Keycloak configuration and a Linux k3s start guide.
+The chart has offline validation; the full k3s runtime test is still pending.
+
 ## Architecture Overview
 
 OVIS follows a containerized microservices architecture with core application services orchestrated using Docker Compose:
@@ -118,6 +151,23 @@ Data Source → Data-Import → omock.json → Data-Preprocessing → ovis-catal
                                       ↕          ↓
                               R Cox service   nginx (optional reverse proxy)
 ```
+
+Import files are temporary working data. CREDOS, ONKOSTAR and CCP remove their generated
+`omock.json` after the preprocessing service confirms receipt of its own copy. ONKOSTAR
+also removes its generated `out.txt` and temporary OMock file. The preprocessing service
+keeps the accepted input for retries and deletes it only after the database import and
+catalogue generation both succeed. Failed processing retains the input until a successful
+retry or an operator resolves the failure. Interrupted upload fragments are removed.
+
+A preprocessing-service restart can reuse the existing catalogue without retaining the
+raw import. To explicitly reprocess deleted input, upload it again. Externally mounted
+`OVIS_SITE_OMOCK_FILE` files and CREDOS/UTMS source exports remain under site control and
+must be cleaned up on the host according to the site's retention policy. The synthetic
+demo input bundled in the demo image is unchanged. File deletion does not securely erase
+older copies from images, backups or storage snapshots.
+
+Run the import-file lifecycle tests with `npm --prefix Backend/MongoDB run test:import`
+(requires a POSIX shell; on Windows the tests use Git Bash).
 
 ### Key Components:
 
@@ -153,6 +203,7 @@ The project is organized into the following main directories:
 ├── Setup/
 │   ├── nginx/            # Nginx configuration templates
 │   └── Certificates/     # SSL certificates directory
+├── charts/               # Helm chart, demo profiles and k3s deployment guide
 ├── compose.yaml          # Docker Compose configuration
 ├── .env.example          # Environment variables template (30 variables)
 └── README.md             # This file
@@ -311,6 +362,7 @@ OVIS uses environment variables for deployment choices and secrets. Fixed intern
 ### Core Settings
 *   **`APP_DOMAIN`**: Hostname where the application is hosted (default: `localhost`)
 *   **`OVIS_IMPORT_MODE`**: Data import mode - `demo`, `ccp`, `onkostar`, or `credos`
+*   **`OVIS_IMPORT_CREDENTIAL_MODE`** defaults to `env-file`. ONKOSTAR also supports `encrypted-file` for unattended imports after unlocking and `prompt-per-import` for interactive imports. Apply either mode with `sh init.sh`. [Import setup](Setup/Import/README.md)
 *   **`PUBLIC_LOGIN_ENABLED`**: Require login in demo mode (`true` or `false`). Clinical import modes always require login. Anonymous demo access is read-only.
 
 ### Service Ports
@@ -360,10 +412,16 @@ The MongoDB database is fixed to `onc_test`.
 *   **`ONKOSTAR_DB_PASSWORD`**: Database password
 
 #### CREDOS Exports (for `credos` mode)
-*   Source- and image-compose read CREDOS `.txt` exports from `Backend/Data-Import/credos/CREDOSExportFiles`, mounted read-only to `/input/CREDOSExportFiles` in the import container.
+*   Source- and image-compose read CREDOS `.txt` exports from `Backend/Data-Import/credos/CREDOSExportFiles`, mounted at `/input/CREDOSExportFiles`.
 *   The importer fails early when no `.txt` export files are present.
 *   **`OVIS_SITE_OMOCK_FILE`**: Optional generic `omock.json` override. When this file is mounted, CREDOS generation and export-file validation are skipped.
 *   Use lowercase `OVIS_IMPORT_MODE=credos`; uppercase `CREDOS` is not a valid Docker import mode.
+
+#### Keeping or deleting file exports after import
+
+Set `OVIS_IMPORT_FILE_POLICY` in the site's `.env`. The default, `keep`, mounts the export folders read-only and keeps the same delivery available for repeat imports. With `delete`, OVis removes the source files it read once MongoDB preprocessing and catalogue generation confirm that delivery. Apply the setting with `docker compose up -d --build` for a source installation. Image deployments need updated importer and preprocessor images.
+
+This setting covers CREDOS exports, the optional UTMS/Ulm exports in `Backend/Data-Import/credos/UTMSExportFiles` (`STUDY_SYSTEM=ULM`), and UTMS/TUM exports in `Backend/Data-Import/onkostar/UTMSData` (`STUDY_SYSTEM=TUM` under ONKOSTAR). These adapters read dollar-delimited `.txt` files. An external `omock.json` bypasses source cleanup. Database imports, generated OMOCK files and unrelated files are outside the cleanup scope.
 
 #### Large `omock.json` stress testing
 Use `scripts/generate-large-omock.py` to create a large demo-derived `omock.json` for import and preprocessing tests. By default, the generator duplicates all demo collections and remaps `patID`, `tumorID`, and `therapyID` values consistently across copies, so the generated file behaves like a larger linked export rather than only a large patient table.

@@ -7,7 +7,7 @@
 	import { createTable, changeRowCount } from '../tableBuilder';
 	import { userStore } from '../store/userStore';
 	import type { LensDataPasser } from '@samply/lens';
-	import { reloadOnly } from '../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../store/reloadStore';
 	import { filterActiveStore } from '../store/filterActiveStore.js';
 	import { addUserFilter } from '../components/UserFilter';
 	import { responsiveChartFontSize, responsiveLegendLabels } from '$lib/responsiveChartSizing';
@@ -108,6 +108,8 @@
 	let columnAssignments: { [key: string]: string } = {};
 
 	onDestroy(() => {
+		graphRequestGeneration++;
+		unsubscribeFilterRefresh?.();
 		chartRenderId += 1;
 		if (chartResizeFrame !== undefined) cancelAnimationFrame(chartResizeFrame);
 		unsubscribeFilterActiveStore();
@@ -213,10 +215,11 @@
 		ensureTable();
 	}
 
-	onMount(async () => {
-		await import('@samply/lens');
-		await customElements.whenDefined('lens-data-passer');
-		await tick();
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let graphRequestGeneration = 0;
+	async function loadGraphData() {
+		const request = ++graphRequestGeneration;
+		filter = JSON.stringify({ operand: 'OR', children: [] });
 		if (filterActive) {
 			filter = JSON.stringify(dataPasser.getAstAPI());
 		}
@@ -225,8 +228,19 @@
 			filterActive: true, filter,
 			selection: { collection, chart: chartIdName }
 		};
-		inputArray = normalizeInputArray(await getGraphData(requestContext.filter));
+		const result = normalizeInputArray(await getGraphData(requestContext.filter));
+		if (request !== graphRequestGeneration) return;
+		inputArray = result;
 		exportContext = requestContext;
+
+	}
+
+	onMount(async () => {
+		await import('@samply/lens');
+		await customElements.whenDefined('lens-data-passer');
+		await tick();
+		await loadGraphData();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadGraphData);
 
 		const heightChartDiv = chartRoot?.closest('.box_level2')?.clientHeight || 0;
 		plotHeightMin = Math.max(120, heightChartDiv - 50);
@@ -278,6 +292,7 @@
 		const sourceGroups = normalizedInput.groups;
 		const sourceGroupCount = sourceGroups.length;
 		const topGroupsPerCategory = 9;
+		const otherFilterValues = new Set<string>();
 
 		const visibleCategories = normalizedInput.category.slice(0, categoryCount).map(normalizeLabel);
 		const totalsByCategory = new Array(categoryCount).fill(0);
@@ -313,6 +328,9 @@
 			}
 
 			otherGroup.count[categoryIndex] = Math.max(total - sumOfTopValues, 0);
+			for (const { groupIndex, count } of countsWithIndex.slice(topGroupsPerCategory)) {
+				if (count > 0) otherFilterValues.add(normalizeLabel(sourceGroups[groupIndex].label));
+			}
 		}
 
 		const tmpInputArray: Complication = {
@@ -378,7 +396,23 @@
 					legend: {
 						display: showLegend,
 						position: 'top',
-						labels: responsiveLegendLabels()
+						labels: responsiveLegendLabels(),
+						onClick: (_event, legendItem) => {
+							if (legendItem.datasetIndex == null) return;
+							const label = datasets[legendItem.datasetIndex]?.label;
+							if (typeof label !== 'string') return;
+							const key = collection === 'therapy' ? 'complication_grade' : 'status';
+							const values = label === OTHER_LABEL ? [...otherFilterValues] : [label];
+							if (values.length === 0) return;
+							for (const value of values) {
+								addItem({
+									id: '-', key, name: key, type: 'EQUALS', system: collection,
+									values: [{ name: value, value, queryBindId: '-' }]
+								});
+							}
+							void copyFilterValue(label);
+							reloadOnly();
+						}
 					},
 					tooltip: {
 						callbacks: {

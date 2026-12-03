@@ -1,8 +1,9 @@
 <script lang="ts">
 	// @ts-nocheck
 	import { Chart, registerables } from 'chart.js';
+	import { filterPieLegend } from '$lib/chartLegendFilter';
 	import type { ChartConfiguration } from 'chart.js';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { getPatientCohortDeathChart } from '../../graphQl/gql-patient-cohort';
 	import Headline from '../../components/Headline.svelte';
 	import { createTable, changeRowCount } from '../../tableBuilder';
@@ -13,7 +14,7 @@
 	import type { LensDataPasser } from '@samply/lens';
 	import { variantStore } from '../../store/variantStore.js';
 	import { configStore } from '../../store/configStore'; // ConfigStore importieren
-	import { reloadOnly } from '../../store/reloadStore';
+	import { reloadOnly, subscribeFilterRefresh } from '../../store/reloadStore';
 	import { addChartQueryItem } from '../../tableFilterItems';
 	import { copyFilterValue } from '$lib/copy-filter-value';
 	import { filterActiveStore } from '../../store/filterActiveStore.js';
@@ -48,6 +49,8 @@
 	});
 
 	let dataPasser: LensDataPasser;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let requestGeneration = 0;
 
 	let colorPalette: string[];
 
@@ -127,27 +130,22 @@
 	let tableData: { vitalState: string; count: number }[];
 	let filter = JSON.stringify({ operand: 'OR', children: [] });
 
-	onMount(async () => {
-		await import('@samply/lens');
-
+	async function loadDeathData() {
+		const generation = ++requestGeneration;
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
 		if (filterActive) {
-			filter = JSON.stringify(dataPasser.getAstAPI());
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
 		}
-		filter = JSON.stringify(await addUserFilter(JSON.parse(filter)));
-
-		if (isCCP) {
-			aspectRatio = 1.1;
-		}
-
-		const result = await getPatientCohortDeathChart(filter);
+		activeFilter = JSON.stringify(await addUserFilter(JSON.parse(activeFilter)));
+		const result = await getPatientCohortDeathChart(activeFilter);
+		if (generation !== requestGeneration) return;
+		filter = activeFilter;
 		inputArray = result;
 
 		tableData = inputArray.label.map((label, index) => ({
 			vitalState: label,
 			count: inputArray.count[index]
 		}));
-
-		createPieChart();
 
 		deathChartTable = createTable(
 			'patient',
@@ -158,8 +156,22 @@
 			tableShownRows,
 			sortingIndex
 		);
+		createPieChart();
+	}
 
+	onMount(async () => {
+		await import('@samply/lens');
+		if (isCCP) aspectRatio = 1.1;
+		await loadDeathData();
 		mounted = true;
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadDeathData);
+	});
+
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterRefresh?.();
+		chartInstance?.destroy();
+		deathChartTable?.destroy?.();
 	});
 
 	type QueryItem = {
@@ -199,8 +211,7 @@
 	}
 
 	function createPieChart() {
-		getPatientCohortDeathChart(filter).then((result) => {
-			inputArray = result;
+		if (!inputArray) return;
 			let ctx = pieChart.getContext('2d');
 
 			// Logarithmisch transformiere die Daten in der createPieChart-Methode
@@ -232,6 +243,7 @@
 					aspectRatio: chartAspectRatio(),
 					plugins: {
 						legend: {
+							onClick: filterPieLegend,
 							display: maximizePatientCohortDeathChart,
 							position: isCCP ? 'top' : 'right',
 							labels: {
@@ -302,7 +314,6 @@
 				}
 				chartInstance = new Chart(ctx, chartConfig);
 			}
-		});
 	}
 
 	function handleChartToggled(event: { detail: { headlineShowChart: boolean } }) {

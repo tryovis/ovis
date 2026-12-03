@@ -2,11 +2,19 @@
 	import GenericSVG from "../../components/GenericSVG.svelte";
 	import { t, locale, locales } from "../../store/languageStore";
 	import { configStore } from '../../store/configStore';
+	import { maxStore } from '../../store/maxStore';
 	import { publicAssetPath } from '$lib/path-utils';
 
 
 	let DiagnosisBodymapShowLogarithm: boolean;
 	let DiagnosisBodymapShowChart: boolean;
+
+	function handleMaximized(event: CustomEvent<{ maxStoreValue: boolean }>) {
+		maxStore.update((storeValues) => ({
+			...storeValues,
+			maximizeDiagnosisBodymap: event.detail.maxStoreValue
+		}));
+	}
 
 	configStore.subscribe((value: any) => {
 		DiagnosisBodymapShowLogarithm = value.DiagnosisBodymapShowLogarithm;
@@ -41,6 +49,8 @@
 	headlineTitle={$t("diagnosisBodyMapTitle")}
 	headlineTooltip={$t("tooltip_bodymap")}
 	tableShownRowsMin={20}
+	maxStoreValue={$maxStore.maximizeDiagnosisBodymap}
+	on:maximized={handleMaximized}
 	on:logarithmToggled={handleLogarithmToggled}
 	on:chartToggled={handleChartToggled}
 />

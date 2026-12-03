@@ -1,4 +1,5 @@
 import { createPool } from 'mariadb';
+import { dbLogin } from './dbLogin.mjs';
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -15,8 +16,7 @@ const DEFAULT_OMOCK_JSON = '/shared/omock.json';
 const onk = createPool({
 	host: process.env.ONKOSTAR_DB_HOST,
 	port: parseInt(process.env.ONKOSTAR_DB_PORT || '3306'),
-	user: process.env.ONKOSTAR_DB_USER,
-	password: process.env.ONKOSTAR_DB_PASSWORD,
+	...dbLogin('onkostar'),
 	database: 'onkostar',
 	connectionLimit: 5
 });
@@ -24,8 +24,7 @@ const onk = createPool({
 const utmsPool = createPool({
 	host: process.env.UTMS_DB_HOST,
 	port: parseInt(process.env.UTMS_DB_PORT || '3306'),
-	user: process.env.UTMS_DB_USER,
-	password: process.env.UTMS_DB_PASSWORD,
+	...dbLogin('utms'),
 	database: process.env.UTMS_DB_NAME,
 	connectionLimit: 2
 });

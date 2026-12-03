@@ -1,0 +1,16 @@
+# No Keycloak, PostgreSQL, realm bootstrap or generated credentials are installed.
+# Create this Secret yourself before installation (four OIDC keys; see README).
+keycloak:
+  enabled: false
+  url: "https://keycloak.example.org"
+  realm: ovis
+  issuer: "https://keycloak.example.org/realms/ovis"
+  existingSecret: ovis-oidc
+
+# The existing Express adapter and Apollo remain connected to that provider.
+apollo:
+  env:
+    PUBLIC_LOGIN_ENABLED: "true"
+frontend:
+  env:
+    PUBLIC_LOGIN_ENABLED: "true"

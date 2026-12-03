@@ -96,6 +96,18 @@ a:focus {
 	min-width: 0;
 }
 
+.maximizable-page-layout {
+	height: 100%;
+	min-height: 0;
+}
+
+.maximizable-page-layout.maximized-page-layout > .box_level2 {
+	height: 100%;
+	min-height: 0;
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
 .grid-container-quicktools {
 	display: grid;
 	/*overflow: hidden;*/

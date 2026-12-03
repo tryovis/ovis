@@ -21,7 +21,9 @@ async function withTempDir(callback) {
 
 function runEntrypoint({ cwd, env }) {
   return new Promise((resolve, reject) => {
-    const child = spawn("sh", [path.join(__dirname, "entrypoint.sh")], {
+    const shell = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'sh';
+    const script = path.join(__dirname, 'entrypoint.sh').replaceAll('\\', '/');
+    const child = spawn(shell, ['-c', 'export PATH="$TEST_BIN:$PATH"; exec sh "$1"', 'entrypoint-test', script], {
       cwd,
       env,
       stdio: ["ignore", "pipe", "pipe"]
@@ -50,8 +52,8 @@ test("passes configured heap only to the CREDOS importer node process", async ()
     const binDir = path.join(dir, "bin");
     const inputDir = path.join(dir, "input");
     const sharedDir = path.join(dir, "shared");
-    const logPath = path.join(dir, "node-args.log");
-    const outputPath = path.join(sharedDir, "omock.json");
+    const logPath = path.join(dir, "node-args.log").replaceAll("\\", "/");
+    const outputPath = path.join(sharedDir, "omock.json").replaceAll("\\", "/");
 
     await fs.mkdir(binDir);
     await fs.mkdir(inputDir);
@@ -70,9 +72,9 @@ test("passes configured heap only to the CREDOS importer node process", async ()
       cwd: dir,
       env: {
         ...process.env,
-        PATH: `${binDir}:${process.env.PATH}`,
+        TEST_BIN: binDir.replaceAll('\\', '/').replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`),
         OVIS_OMOCK_FILE: path.join(inputDir, "missing-omock.json"),
-        CREDOS_EXPORT_DIR: path.join(inputDir, "CREDOSExportFiles"),
+        CREDOS_EXPORT_DIR: path.join(inputDir, "CREDOSExportFiles").replaceAll("\\", "/"),
         CREDOS_OMOCK_OUTPUT: outputPath,
         OVIS_PREPROCESSOR_URL: "http://preprocessor.invalid/omock",
         CREDOS_IMPORTER_NODE_HEAP_MB: "777"
@@ -86,7 +88,7 @@ test("passes configured heap only to the CREDOS importer node process", async ()
       .split("\n");
 
     assert.deepEqual(nodeInvocations, [
-      `credosImportMode.mjs validate ${path.join(inputDir, "CREDOSExportFiles")}`,
+      `credosImportMode.mjs validate ${path.join(inputDir, "CREDOSExportFiles").replaceAll("\\", "/")}`,
       "--max-old-space-size=777 credosImporter.mjs",
       "upload-omock.mjs"
     ]);

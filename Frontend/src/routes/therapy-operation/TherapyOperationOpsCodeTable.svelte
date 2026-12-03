@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { t, locale, locales } from "../../store/languageStore";
 	import Headline from '../../components/Headline.svelte';
 	import { createTable, changeRowCount } from '../../tableBuilder';
@@ -7,6 +7,7 @@
 	import type { LensDataPasser } from "@samply/lens";
     import { filterActiveStore } from '../../store/filterActiveStore.js';
 	import { getTherapyOperationOpsCodeTable } from '../../graphQl/gql-therapy-operation';
+	import { subscribeFilterRefresh } from '../../store/reloadStore';
 
 
     let filterActive = true;
@@ -17,6 +18,8 @@
 
 
 	let dataPasser: LensDataPasser;
+	let unsubscribeFilterRefresh: (() => void) | undefined;
+	let requestGeneration = 0;
 
 	let therapyOperationOpsCodeTable: any;
 	let tableShownRows = 6;
@@ -64,13 +67,16 @@
 	};
 
 
-	onMount(async () => {
-		await import("@samply/lens");
-
+	async function loadTableData() {
+		const generation = ++requestGeneration;
+		let activeFilter = JSON.stringify({ operand: 'OR', children: [] });
 		if (filterActive) {
-			filter = JSON.stringify(dataPasser.getAstAPI());
+			activeFilter = JSON.stringify(dataPasser.getAstAPI());
 		}
-		let initialData = await getTherapyOperationOpsCodeTable(null, 100, filter);
+		const result = await getTherapyOperationOpsCodeTable(null, 100, activeFilter);
+		if (generation !== requestGeneration) return;
+		filter = activeFilter;
+		let initialData = result;
 
 		initialData = stringifyTextObject(initialData.code)
 
@@ -103,7 +109,18 @@
 			tableShownRows,
 			sortingIndex
 		);
+	}
 
+	onMount(async () => {
+		await import("@samply/lens");
+		await loadTableData();
+		unsubscribeFilterRefresh = subscribeFilterRefresh(loadTableData);
+	});
+
+	onDestroy(() => {
+		requestGeneration += 1;
+		unsubscribeFilterRefresh?.();
+		therapyOperationOpsCodeTable?.destroy();
 	});
 
 	function stringifyTextObject(remainingData: any) {

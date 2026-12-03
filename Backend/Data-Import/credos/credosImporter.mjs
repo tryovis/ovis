@@ -2,6 +2,7 @@
 
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
+import { saveSourceManifest } from '../import-common/sourceFiles.mjs';
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -2047,7 +2048,7 @@ function getPatientId(npatRow) {
   );
 }
 
-main().catch(error => {
+main().then(saveSourceManifest).catch(error => {
   console.error("CREDOS Import fehlgeschlagen:");
   console.error(error);
   process.exit(1);
