@@ -104,8 +104,6 @@ const addItem = (dataPasser: LensDataPasser | null, queryObject: QueryItem): voi
 			? 'diagnosis'
 			: queryObject.key === 'patID'
 			? 'patient'
-			: queryObject.system === 'histology'
-			? 'diagnosis'
 			: queryObject.system;
 	const normalizedQueryObject = {
 		...queryObject,
@@ -191,7 +189,6 @@ export function createTable(
 		...(columns[index].date ? { timeZone } : {})
 	});
 	const applySelectionScope = () => {
-		currentDataPasser = dataPasser;
 		return applyFixedFilterSelection(dataPasser, effectiveServerSideOptions?.fixedFilter ?? null, get(userStore).currentFilter);
 	};
 

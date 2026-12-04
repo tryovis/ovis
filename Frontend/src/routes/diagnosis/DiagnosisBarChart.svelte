@@ -107,6 +107,7 @@
 	let showChart: boolean;
 	let showTop5: boolean;
 	let chartLoadToken = 0;
+	let sliderFilter: string | null = null;
 	let unsubscribeFilterRefresh: (() => void) | undefined;
 
 	maxStore.subscribe((value: any) => {
@@ -429,7 +430,9 @@
 		);
 		x2axis = [...uniqueStackLabels].join(' | ');
 
-		const resetSliderRange = !mounted || selectedAbscissaChanged;
+		// Positions belong to the displayed cohort. A filter reset must not reuse
+		// indices clamped by a smaller result, while slider-only redraws keep them.
+		const resetSliderRange = !mounted || selectedAbscissaChanged || requestedFilter !== sliderFilter;
 		mounted = true;
 		await tick();
 		if (loadToken !== chartLoadToken) return;
@@ -440,6 +443,7 @@
 			getComputedStyle(document.body).getPropertyValue('--chart-text-color').trim() ||
 			getComputedStyle(document.body).color;
 		if (!setSlider(resetSliderRange)) return;
+		sliderFilter = requestedFilter;
 		inputArray.category = inputArray.category.slice(leftSlider, rightSlider + 1);
 		inputArray.groups.forEach((group) => {
 			group.count = group.count.slice(leftSlider, rightSlider + 1);

@@ -66,6 +66,7 @@ export const maxStore = writable({
     maximizeTumorboardChart: false,
     maximizeTumorboardTable: false,
     maximizeDnpmTherapyHistoryTable: false,
+    maximizeDnpmRecommendationTable: false,
     maximizeTumorboardTimeChart: false,
     maximizeTumorboardOtherChart: false,
     maximizeTherapyChart : false,

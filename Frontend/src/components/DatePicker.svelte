@@ -64,7 +64,7 @@
 	function addDate() {
 		if (!range || !ready) return;
 		const { collection, typeOfDate, onConfirm } = $datePickerStore;
-		const system = collection === 'histology' ? 'diagnosis' : collection;
+		const system = collection;
 		const field = parseEditorField(`${typeOfDate}(${system})`, createFieldIndex(readCatalogue()));
 		if (!field || field.fieldType !== 'date') {
 			fieldUnavailable = true;

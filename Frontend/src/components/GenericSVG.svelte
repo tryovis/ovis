@@ -89,8 +89,10 @@
 
 	// verhindert, dass veraltete async-Läufe noch einfärben
 	let loadToken = 0;
+	let refreshRevision = 0;
+	let filterRefreshing = false;
 
-	$: if (mounted && svgHost && currentSVG && currentSVG !== loadedSvgPath) {
+	$: if (mounted && !filterRefreshing && svgHost && currentSVG && currentSVG !== loadedSvgPath) {
 		loadedSvgPath = currentSVG;
 		void loadInlineSvg(currentSVG);
 	}
@@ -129,20 +131,39 @@
 
 	let unsubscribeFilterRefresh: (() => void) | undefined;
 	async function refreshSvgData() {
+		const revision = ++refreshRevision;
 		const token = ++loadToken;
-		const activeFilter = filterActive ? dataPasser.getAstAPI() : { operand: 'OR', children: [] };
-		const nextFilter = JSON.stringify(await addUserFilter(activeFilter));
-		if (token !== loadToken) return;
-		filter = nextFilter;
-		await loadInlineSvg(currentSVG);
+		filterRefreshing = true;
+		exportLoading = true;
+		try {
+			const activeFilter = filterActive ? dataPasser.getAstAPI() : { operand: 'OR', children: [] };
+			const nextFilter = JSON.stringify(await addUserFilter(activeFilter));
+			if (token !== loadToken) return;
+			if (nextFilter !== filter && !(await dynamicSVG(token, nextFilter))) return;
+			if (token !== loadToken) return;
+			filter = nextFilter;
+			loadedSvgPath = currentSVG;
+			await loadInlineSvg(currentSVG);
+		} finally {
+			if (revision === refreshRevision) filterRefreshing = false;
+		}
 	}
 	onDestroy(() => {
 		unsubscribeFilterRefresh?.();
+		refreshRevision++;
 		loadToken++;
 		mapTable?.destroy();
 	});
 
-	async function dynamicSVG() {
+	async function dynamicSVG(token = loadToken, requestedFilter = filter) {
+		const directory = {
+			diagnosis: 'diagnosisBodymap', patient: 'patientWorldMaps', therapy: 'radiationMap'
+		}[SVGType];
+		if (!directory) return true;
+		let nextLevel = 1;
+		let nextSVG = publicAssetPath(`/svg/${directory}/level1.svg`);
+		let nextParentLevel2 = '';
+		let nextParentLevel3 = '';
 		try {
 			if (SVGType === 'diagnosis') {
 				const result = await getDiagnosisBarChart(
@@ -151,8 +172,9 @@
 						group: 'ICD_ICD10Group',
 						abscissa: 'none'
 					},
-					filter
+					requestedFilter
 				);
+				if (token !== loadToken) return;
 
 				if (result.groups.length === 1) {
 					const groupSVG = publicAssetPath(
@@ -160,16 +182,17 @@
 							result.groups[0].label
 						)}.svg`
 					);
-					currentLevel = 2;
-					currentSVG = groupSVG;
+					nextLevel = 2;
+					nextSVG = groupSVG;
 					const result2 = await getDiagnosisBarChart(
 						{
 							genderWise: false,
 							group: 'ICD_ICD10_3',
 							abscissa: 'none'
 						},
-						filter
+						requestedFilter
 					);
+					if (token !== loadToken) return;
 
 					if (result2.groups.length === 1) {
 						const detailSVG = publicAssetPath(
@@ -177,55 +200,69 @@
 								result2.groups[0].label
 							)}.svg`
 						);
-						oldSVG_level2 = currentSVG;
-						currentLevel = 3;
-						currentSVG = detailSVG;
+						nextParentLevel2 = nextSVG;
+						nextLevel = 3;
+						nextSVG = detailSVG;
 					}
 				}
 			} else if (SVGType === 'patient') {
-				let result = await getPatientCohortMapChart('countryCode', filter);
+				let result = await getPatientCohortMapChart('countryCode', requestedFilter);
+				if (token !== loadToken) return;
 				result = result.filter((item) => item.label !== null);
 
 				if (result.length === 1 && result[0].label) {
-					currentLevel = 2;
-					currentSVG = publicAssetPath(
-						`/svg/patientWorldMaps/level${currentLevel}_${replaceUmlauts(result[0].label)}.svg`
+					nextLevel = 2;
+					nextSVG = publicAssetPath(
+						`/svg/patientWorldMaps/level${nextLevel}_${replaceUmlauts(result[0].label)}.svg`
 					);
-					let result2 = await getPatientCohortMapChart('state', filter);
+					let result2 = await getPatientCohortMapChart('state', requestedFilter);
+					if (token !== loadToken) return;
 					result2 = result2.filter((item) => item.label !== null);
 
 					if (result2.length === 1 && result2[0].label) {
-						oldSVG_level2 = currentSVG;
-						currentLevel = 3;
-						currentSVG = publicAssetPath(
-							`/svg/patientWorldMaps/level${currentLevel}_${replaceUmlauts(result2[0].label)}.svg`
+						nextParentLevel2 = nextSVG;
+						nextLevel = 3;
+						nextSVG = publicAssetPath(
+							`/svg/patientWorldMaps/level${nextLevel}_${replaceUmlauts(result2[0].label)}.svg`
 						);
-						let result3 = await getPatientCohortMapChart('county', filter);
+						let result3 = await getPatientCohortMapChart('county', requestedFilter);
+						if (token !== loadToken) return;
 						result3 = result3.filter((item) => item.label !== null);
 
 						if (result3.length === 1 && result3[0].label) {
-							oldSVG_level3 = currentSVG;
-							currentLevel = 4;
-							currentSVG = publicAssetPath(
+							nextParentLevel3 = nextSVG;
+							nextLevel = 4;
+							nextSVG = publicAssetPath(
 								`/svg/patientWorldMaps/level4_${replaceUmlauts(result3[0].label)}.svg`
 							);
 						}
 					}
 				}
 			} else if (SVGType === 'therapy') {
-				const result = await getTherapyRadiationMap('radiation_supArea', filter);
+				const result = await getTherapyRadiationMap('radiation_supArea', requestedFilter);
+				if (token !== loadToken) return;
 				const filteredResult = result.filter((item) => item.label !== null && item.label !== '');
 				if (filteredResult.length === 1) {
-					currentLevel = 2;
-					currentSVG = publicAssetPath(
-						`/svg/radiationMap/level${currentLevel}_${replaceUmlauts(filteredResult[0].label)}.svg`
+					nextLevel = 2;
+					nextSVG = publicAssetPath(
+						`/svg/radiationMap/level${nextLevel}_${replaceUmlauts(filteredResult[0].label)}.svg`
 					);
 				}
 			}
 
+			if (token !== loadToken) return;
+			// Commit navigation only after all responses for this filter have arrived.
+			// During refresh, the caller owns the load; suppress a duplicate reactive load.
+			if (mounted) loadedSvgPath = nextSVG;
+			currentLevel = nextLevel;
+			currentSVG = nextSVG;
+			oldSVG_level2 = nextParentLevel2;
+			oldSVG_level3 = nextParentLevel3;
+			currentColor = '';
 			setCatalog();
+			return true;
 		} catch (_e) {
-			/* schweigend */
+			return false;
 		}
 	}
 

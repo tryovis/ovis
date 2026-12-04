@@ -33,7 +33,8 @@
     const editIcon = iconPath('pencil.svg')
     const userManagementIcon = iconPath('user-management.svg')
     const platformCustomizationIcon = iconPath('cog.svg')
-    const analyticsIcon = iconPath('chart-bar.svg')
+    const analyticsIcon = iconPath('user-statistics.svg')
+    const exportAuditIcon = iconPath('audit.svg')
     const bioMaterialIcon = iconPath('bioMaterial.png')
     const molecularMarkerIcon = iconPath('dna.png')
 
@@ -69,6 +70,7 @@
     { path: '/user-management', text: $t("userManagement"), icon: userManagementIcon },
     { path: '/platform-customization', text: $t("platformCustomization"), icon: platformCustomizationIcon },
     { path: '/analytics', text: $t("analytics"), icon: analyticsIcon },
+    { path: '/export-audit', text: $t("exportAuditTitle"), icon: exportAuditIcon },
     { path: '/bio-material', text: $t("bioMaterial"), icon: bioMaterialIcon },
     
   ];

@@ -515,10 +515,20 @@ async function confirmationCases() {
 	assert.ok(JSON.parse(png.record.selection).width > 0);
 	cases.push({ name: 'analytics-chart-png-button-uses-same-confirmation-and-audit' });
 
-	await test.page
-		.getByRole('button', { name: translations.de.exportAuditTitle, exact: true })
-		.click();
+	assert.equal(await test.page.locator('.analytics-tabs').count(), 0);
+	const adminMenu = test.page
+		.locator('.navbar .dropdown')
+		.filter({ has: test.page.locator('img[alt="admin"]') });
+	await adminMenu.hover();
+	assert.equal(
+		await adminMenu.locator('.dropdown-content a').last().getAttribute('href'),
+		'/export-audit'
+	);
+	await test.page.screenshot({ path: path.join(out, 'admin-menu-de.png'), fullPage: true });
+	await adminMenu.locator('a[href="/export-audit"]').click();
+	await test.page.waitForURL(`${base}/export-audit`);
 	await test.page.locator('.export-audit[aria-busy="false"]').waitFor();
+	await test.page.locator('#export-audit-title').hover();
 	assert.ok((await test.page.locator('.audit-table tbody > tr').count()) >= 3);
 	await test.page.getByLabel(translations.de.exportAuditSearch).fill(record.id);
 	await test.page
@@ -608,17 +618,25 @@ async function localeAndPermissions() {
 		await restricted.page.goto(`${base}/analytics`);
 		await restricted.page.waitForLoadState('networkidle');
 		assert.equal(
-			await restricted.page
-				.getByRole('button', { name: translations.de.exportAuditTitle, exact: true })
-				.count(),
+			await restricted.page.locator('.navbar a[href="/export-audit"]').count(),
 			role === 'super-admin' ? 1 : 0
 		);
 		assert.equal(
 			restricted.pageRequests.filter((request) => request.name === 'getExportAudits').length,
 			0
 		);
+		await restricted.page.goto(`${base}/export-audit`);
+		await restricted.page.waitForLoadState('networkidle');
+		assert.equal(
+			await restricted.page.locator('.export-audit').count(),
+			role === 'super-admin' ? 1 : 0
+		);
+		assert.equal(
+			restricted.pageRequests.filter((request) => request.name === 'getExportAudits').length,
+			role === 'super-admin' ? 1 : 0
+		);
 		await restricted.context.close();
-		cases.push({ name: `audit-tab-permission-${role}` });
+		cases.push({ name: `audit-route-and-menu-permission-${role}` });
 	}
 
 	const anonymous = await createPage(

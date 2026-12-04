@@ -61,6 +61,9 @@ export const navConfig = {
   },
   analytics: {
     enabled: flag(env.PUBLIC_NAV_ANALYTICS_ENABLED, true)
+  },
+  exportAudit: {
+    enabled: flag(env.PUBLIC_NAV_EXPORT_AUDIT_ENABLED, true)
   }
 };
 

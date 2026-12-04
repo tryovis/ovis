@@ -1,10 +1,14 @@
 import { tumorboardColumns } from '../tumorboard/columns';
 
 export const mtbFilter = JSON.stringify({
-	system: 'tumorBoard',
-	key: 'type',
-	type: 'EQUALS',
-	value: 'MTB'
+	operand: 'OR',
+	// Onkostar stores the board code as `mtb`; the Würzburg extension uses `MTB`.
+	children: ['MTB', 'mtb'].map((value) => ({
+		system: 'tumorBoard',
+		key: 'type',
+		type: 'EQUALS',
+		value
+	}))
 });
 export const therapyHistoryFilter = JSON.stringify({
 	system: 'dnpm',

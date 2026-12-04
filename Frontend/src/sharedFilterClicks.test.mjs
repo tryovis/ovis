@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import ts from 'typescript';
 import moment from 'moment';
 import { createLensHarness } from './testhelpers/lensHarness.mjs';
@@ -10,6 +11,8 @@ import { formatDateForInput } from './lib/filterDateInput.js';
 import { createFieldIndex, parseEditorField } from './lib/filterEditorModel.js';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
+
+const { internal: { localQuery } } = createRequire(import.meta.url)('../../Backend/Apollo/astTranslator.js');
 
 const transpile = (source) =>
 	ts.transpileModule(source, {
@@ -78,7 +81,9 @@ const tnm = functions('./components/TNMPicker.svelte', [
 ]);
 const number = functions('./components/NumberPicker.svelte', ['addNumber']);
 const datePicker = functions('./components/DatePicker.svelte', ['addDate']);
-const table = functions('./tableBuilder.ts', ['addItem', 'handleArray', 'bindCellClickHandler']);
+const table = '"use strict";\n' + functions('./tableBuilder.ts', [
+	'addItem', 'handleArray', 'bindCellClickHandler', 'createTable', 'renderCellAction'
+]);
 const stacked = functions(
 	'./components/GenericStackedBarChart.svelte',
 	['addItem'],
@@ -106,7 +111,14 @@ const definitions = {
 		enets_gepNet: ['true'],
 		ageAtDiagnosisGroup: ['60-69']
 	},
-	histology: { ICDO_histologyCode: ['8140/3'] },
+	histology: {
+		ICDO_histologyCode: ['8140/3'],
+		ICDO_grading: ['2', 'Trifft nicht zu'],
+		ICDO_source: ['diagnosis', 'other'],
+		ICDO_mixedTumor: ['true', 'false'],
+		pathologyLocation: ['extern'],
+		pathologyInstitute: ['SYNTH-Pathology']
+	},
 	therapy: {
 		type: ['OP', 'ST'],
 		ops_code: ['5-123', '5-456'],
@@ -147,6 +159,10 @@ function fixture(restricted = true) {
 			fieldType: 'date',
 			criteria: []
 		});
+	catalogue.find((group) => group.key === 'histology').childCategories.push({
+		key: 'ICDO_histologyDate', name: 'Histology date', system: 'histology',
+		type: 'BETWEEN', fieldType: 'date', criteria: []
+	});
 	lens.setCatalogue(catalogue);
 	const copied = [];
 	const c = vm.createContext({
@@ -164,7 +180,6 @@ function fixture(restricted = true) {
 		get: (s) => s,
 		userStore: { currentFilter: restricted ? JSON.stringify(assignment) : '' },
 		dataPasser: lens.dataPasser,
-		currentDataPasser: lens.dataPasser,
 		console: { log() {}, error() {} },
 		reloadOnly: () => reloads.push(lens.query()),
 		selectedDiagnose: '',
@@ -196,7 +211,114 @@ function fixture(restricted = true) {
 			lens.query()[0].find((r) => r.key === key && (!system || r.system === system))
 	};
 }
+
+// Exercise createTable's actual selection closure, including both DataTables cell
+// callbacks. Layout is stubbed; filter insertion still uses the real Lens code.
+function installTableDom(h) {
+	h.c.truncateCellData = () => {};
+	h.c.adjustColumnWidths = () => {};
+	h.c.getRowIndexes = () => [0];
+	h.c.jQuery = (node) => ({
+		length: 1,
+		remove() {},
+		off() { return this; },
+		on() { return this; },
+		wrap() {},
+		find() { return this; },
+		each(callback) { node.cells.forEach((cell, index) => callback.call(cell, index)); }
+	});
+	h.c.DataTable = class {
+		static isDataTable() { return false; }
+		constructor(_selector, config) {
+			this.config = config;
+			this.rowData = config.data[0];
+			this.rowNode = { cells: config.columns.map(() => ({ closest: () => this.rowNode })) };
+			this.rowNode.cells.forEach((cell, index) => {
+				config.columnDefs[1].createdCell.call(
+					{ api: () => this }, cell, this.cell(cell).data(), this.rowData, 0, index
+				);
+			});
+		}
+		table() { return { node: () => this.rowNode }; }
+		settings() { return [{ aoColumns: this.config.columns }]; }
+		row() { return { node: () => this.rowNode, data: () => this.rowData }; }
+		cell(cell) {
+			const column = this.config.columns[this.rowNode.cells.indexOf(cell)];
+			return { data: () => this.rowData[column.data] };
+		}
+		draw() { this.config.drawCallback.call({ api: () => this }); }
+	};
+}
+
+for (const redraw of [false, true]) {
+	test(`created histology and TNM tables filter through their selection scope (${redraw ? 'redraw' : 'initial cells'})`, () => {
+		const h = fixture();
+		h.run(table);
+		installTableDom(h);
+		const cases = [
+			['histology', 'ICDO_histologyCode', '8140/3', 'histology'],
+			['tnm', 'T', '2a', 'tnm'],
+			['tnm', 'M', '0', 'tnm']
+		];
+		const tables = cases.map(([system, key, value], index) => h.c.createTable(
+			system, h.lens.dataPasser, `table-${index}`, [{ [key]: value }], [{ data: key }], 10, 0
+		));
+		for (const [index, dt] of tables.entries()) {
+			if (redraw) dt.draw();
+			dt.rowNode.cells[0].onclick();
+			const [, key, value, filterSystem] = cases[index];
+			assert.equal(h.row(key, filterSystem).values[0].value, value);
+		}
+		assert.equal(h.reloads.length, cases.length);
+	});
+}
+
+test('table selections retain their own Lens instance and fixed scope after another table is created', () => {
+	const h = fixture();
+	const other = fixture();
+	h.run(table);
+	installTableDom(h);
+	const fixedFilter = JSON.stringify({ key: 'type', system: 'therapy', type: 'EQUALS', value: 'OP' });
+	const first = h.c.createTable(
+		'therapy', h.lens.dataPasser, 'operations', [{ surgeon: 'SYNTH-A' }], [{ data: 'surgeon' }],
+		10, 0, null, true, { fixedFilter }
+	);
+	const second = h.c.createTable(
+		'histology', other.lens.dataPasser, 'histology', [{ ICDO_histologyCode: '8140/3' }],
+		[{ data: 'ICDO_histologyCode' }], 10, 0
+	);
+	second.rowNode.cells[0].onclick();
+	first.draw();
+	first.rowNode.cells[0].onclick();
+	assert.equal(h.row('type', 'therapy').values[0].value, 'OP');
+	assert.equal(h.row('surgeon', 'therapy').values[0].value, 'SYNTH-A');
+	assert.equal(h.row('ICDO_histologyCode'), undefined);
+	assert.equal(other.row('ICDO_histologyCode', 'histology').values[0].value, '8140/3');
+	assert.equal(other.row('type'), undefined);
+	assert.equal(other.row('surgeon'), undefined);
+});
+
 for (const restricted of [true, false]) {
+	test(`histology detail clicks target the displayed histology fields (${restricted ? 'restricted' : 'full'})`, () => {
+		for (const [field, value] of [
+			['ICDO_grading', '2'], ['ICDO_grading', 'Trifft nicht zu'],
+			['ICDO_source', 'other'], ['ICDO_source', 'diagnosis'],
+			['ICDO_mixedTumor', true], ['ICDO_mixedTumor', false],
+			['pathologyLocation', 'extern'], ['pathologyInstitute', 'SYNTH-Pathology']
+		]) {
+			const h = fixture(restricted);
+			h.run(table);
+			installTableDom(h);
+			const dt = h.c.createTable(
+				'histology', h.lens.dataPasser, 'histology-details', [{ [field]: value }],
+				[{ data: field }], 10, 0
+			);
+			dt.rowNode.cells[0].onclick();
+			assert.equal(h.rows()[0].system, 'histology', field);
+			assert.deepEqual(localQuery(h.lens.ast(), 'histology'), { [field]: { $eq: value } });
+			assert.equal(h.reloads.length, 1);
+		}
+	});
 	for (const value of ['sclc', 'nsclc']) {
 		test(`${value.toUpperCase()} targets the shared diagnosis field in the real catalogue (${restricted ? 'restricted' : 'full'})`, () => {
 			const h = fixture(restricted);
@@ -344,7 +466,7 @@ for (const restricted of [true, false]) {
 				settings: () => [{ aoColumns: [{ data: key, nTh: { textContent: 'Column title' } }] }],
 				row: () => ({ data: () => row })
 			};
-			h.c.bindCellClickHandler(() => dt, cell, value, 0, system, h.c.currentDataPasser, true);
+			h.c.bindCellClickHandler(() => dt, cell, value, 0, system, h.c.dataPasser, true);
 			cell.onclick();
 		};
 		click('patient', 'gender', 'm');
@@ -357,7 +479,7 @@ for (const restricted of [true, false]) {
 		click('supplementary', 'status', '1', { type: 'ECOG' });
 		click('molecularMarker', 'status', 'positive', { type: 'HER2' });
 		assert.equal(h.row('gender', 'patient').values[0].value, 'm');
-		assert.equal(h.row('ICDO_histologyCode', 'diagnosis').values[0].value, '8140/3');
+		assert.equal(h.row('ICDO_histologyCode', 'histology').values[0].value, '8140/3');
 		assert.equal(h.row('ops_code').values.length, 2);
 		assert.equal(h.row('type', 'supplementary').values[0].value, 'ECOG');
 		assert.equal(h.row('type', 'molecularMarker').values[0].value, 'HER2');
@@ -417,7 +539,7 @@ test('date dialog day, year and interval clicks retain inclusive calendar bounds
 	h.c.toggleDatePicker = () => {};
 	h.c.ready = true;
 	h.c.$locale = 'de';
-	h.c.$datePickerStore = { collection: 'histology', typeOfDate: 'diagnosisDate' };
+	h.c.$datePickerStore = { collection: 'histology', typeOfDate: 'ICDO_histologyDate' };
 	const select = (operator, yearsOnly, start, end = start) => {
 		h.c.range = datePickerRange(operator, yearsOnly, datePickerParts(start), datePickerParts(end));
 		h.c.addDate();
@@ -430,7 +552,7 @@ test('date dialog day, year and interval clicks retain inclusive calendar bounds
 	h.c.$datePickerStore.onConfirm = () => false;
 	select('=', false, '31.12.2025');
 	assert.deepEqual(
-		h.row('diagnosisDate', 'diagnosis').values.map(({ value: { min, max } }) => [
+		h.row('ICDO_histologyDate', 'histology').values.map(({ value: { min, max } }) => [
 			formatDateForInput(min), formatDateForInput(max)
 		]),
 		[

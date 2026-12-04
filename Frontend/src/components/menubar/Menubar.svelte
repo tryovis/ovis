@@ -109,7 +109,8 @@
 	const adminIcon = iconPath('tools.svg');
 	const userManagementIcon = iconPath('user-management.svg');
 	const platformCustomizationIcon = iconPath('cog.svg');
-	const analyticsIcon = iconPath('chart-bar.svg');
+	const analyticsIcon = iconPath('user-statistics.svg');
+	const exportAuditIcon = iconPath('audit.svg');
 	const lockedIcon = iconPath('locked.svg');
 	const unlockedIcon = iconPath('unlocked.svg');
 
@@ -120,6 +121,7 @@
 		labelKey: string;
 		enabled: boolean;
 		requiresSelection?: boolean;
+		allowedRoles?: string[];
 	};
 
 	type LinkItem = {
@@ -255,6 +257,14 @@
 			icon: analyticsIcon,
 			labelKey: 'analytics',
 			enabled: navConfig.analytics.enabled
+		},
+		{
+			id: 'export-audit',
+			route: 'export-audit',
+			icon: exportAuditIcon,
+			labelKey: 'exportAuditTitle',
+			enabled: navConfig.exportAudit.enabled,
+			allowedRoles: ['admin', 'super-admin']
 		}
 	];
 
@@ -377,7 +387,9 @@
 	$: therapyMenuVisible = visibleTherapyItems.length > 0;
 	$: visibleTimelineItems = timelineItems.filter((item) => navigationAvailability[item.id]);
 	$: timelineMenuVisible = visibleTimelineItems.length > 0;
-	$: visibleAdminItems = adminItems.filter((item) => item.enabled);
+	$: visibleAdminItems = adminItems.filter(
+		(item) => item.enabled && (!item.allowedRoles || item.allowedRoles.includes(currentRole))
+	);
 	$: adminMenuVisible = currentRole !== 'user' && visibleAdminItems.length > 0;
 	$: mainLinksFiltered = mainLinks.filter((item) => isLinkVisible(item, navigationAvailability, currentRole));
 	$: topLinksFiltered = topLinks.filter((item) => isLinkVisible(item, navigationAvailability, currentRole));
@@ -506,7 +518,7 @@
 	{/each}
 	{#if adminMenuVisible}
 		<div
-			class="dropdown {visibleAdminItems.some(item => currentRouteText === '/' + item.route)
+			class="dropdown {visibleAdminItems.some(item => currentRouteText === routePath(item.route))
 				? 'current_selection'
 				: ''}"
 			class:touch-open={openDropdown === 'admin'}
@@ -522,7 +534,7 @@
 			</button>
 			<div class="dropdown-content">
 				{#each visibleAdminItems as item (item.id)}
-					<a href={item.route}>
+					<a href={routePath(item.route)}>
 						<img src={item.icon} alt={item.id} class="menuebar-icon no-invert" />{$t(item.labelKey)}
 					</a>
 				{/each}

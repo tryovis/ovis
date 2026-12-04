@@ -28,6 +28,18 @@ test('all MTB diagram choices are valid in both chart APIs and retain the MTB fi
 	const { mtbChartOptions, overviewColumns, mtbFilter } = await import(
 		'data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].text).toString('base64')
 	);
+	const scope = JSON.parse(mtbFilter);
+	assert.equal(scope.operand, 'OR');
+	assert.deepEqual(
+		scope.children.map(({ value }) => value),
+		['MTB', 'mtb']
+	);
+	const {
+		internal: { localQuery }
+	} = require('./astTranslator.js');
+	const query = JSON.stringify(localQuery(scope, 'tumorBoard'));
+	assert.match(query, /\"MTB\"/);
+	assert.match(query, /\"mtb\"/);
 	const options = mtbChartOptions((key) => key, 'de');
 	const fields = overviewColumns((key) => key, 'de').map((column) => column.data);
 	assert.equal(fields.length, 14);

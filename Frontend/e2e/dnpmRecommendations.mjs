@@ -119,7 +119,20 @@ function matching(args) {
 		);
 	return result;
 }
+const boards = ['mtb', 'MTB', 'credos'].map((type, i) => ({
+	_id: 'board' + i,
+	patID: 'MTB-P' + i,
+	tumorID: 'MTB-T' + i,
+	type,
+	tumorBoardOccurrenceDate: Date.UTC(2026, 0, 1)
+}));
 function respond(name, args) {
+	const matchingBoards = boards.filter((row) =>
+		matches(row, args.filter ? JSON.parse(args.filter) : null)
+	);
+	if (name === 'getTumorBoard') return matchingBoards;
+	if (name === 'getTableCount' && args.collection === 'tumorBoard') return matchingBoards.length;
+
 	if (name === 'getPlatformConfiguration')
 		return {
 			colorTheme: 'CCCMunich',
@@ -229,14 +242,13 @@ try {
 		assert.equal(await page.locator('a[href$="/dnpm"]').count(), 0);
 		assert.ok(!requests.some((r) => r.name === 'getDnpm' || r.name === 'getTumorBoard'));
 	} else {
+		const overview = page.locator('#generic_dnpmOverviewTable');
+		await overview.getByText('MTB-P0', { exact: true }).first().waitFor({ state: 'attached' });
+		assert.equal(await overview.locator('tbody tr').count(), 2);
+		assert.ok(!(await overview.innerText()).includes('MTB-P2'));
 		const table = page.locator('#generic_dnpmRecommendationTable');
 		await table.getByRole('button', { name: 'Anzeigen (2)', exact: true }).waitFor();
-		assert.equal(
-			await page
-				.getByRole('button', { name: 'Empfehlungen', exact: true })
-				.getAttribute('aria-pressed'),
-			'true'
-		);
+		await page.locator('#generic_dnpmTherapyHistoryTable').waitFor();
 		assert.equal(await table.locator('tbody tr').count(), 2);
 		assert.ok((await table.innerText()).includes('abgelehnt'));
 		assert.ok(!(await table.innerText()).includes('THERAPY ONLY'));
@@ -267,24 +279,29 @@ try {
 			await page.setViewportSize({ width, height: width === 1920 ? 1080 : 800 });
 			await page.waitForTimeout(600);
 			await page.screenshot({ path: path.join(out, `recommendations-${width}.png`) });
-			const fits = await page.locator('.therapy-history-table').evaluate((el) => {
+			const fits = await page.locator('.dnpm-tables').evaluate((el) => {
 				const bottom = el.getBoundingClientRect().bottom;
 				return [...el.querySelectorAll('.dataTables_info,.dataTables_paginate')].every(
 					(item) => item.getBoundingClientRect().bottom <= bottom + 2
 				);
 			});
 			assert.ok(fits, `Recommendation pagination fits at ${width}`);
+			const panels = await page.locator('.dnpm-tables > div').evaluateAll((elements) =>
+				elements.map((el) => {
+					const r = el.getBoundingClientRect();
+					return { x: r.x, y: r.y, right: r.right };
+				})
+			);
+			assert.ok(Math.abs(panels[0].y - panels[1].y) < 2, 'Tables share a row');
+			assert.ok(panels[0].right <= panels[1].x + 2, 'Tables sit side by side');
 		}
-		await page.getByRole('button', { name: 'Therapieanamnese', exact: true }).click();
 		await page
 			.locator('#generic_dnpmTherapyHistoryTable tbody')
 			.getByText('THERAPY ONLY', { exact: true })
-			.waitFor();
-		await page.getByRole('button', { name: 'Empfehlungen', exact: true }).click();
+			.waitFor({ state: 'attached' });
 		await table.getByRole('button', { name: 'Anzeigen (2)', exact: true }).waitFor();
 		failRecommendations = true;
-		await page.getByRole('button', { name: 'Therapieanamnese', exact: true }).click();
-		await page.getByRole('button', { name: 'Empfehlungen', exact: true }).click();
+		await page.reload();
 		await page.getByRole('alert').getByText('Die Übersicht konnte nicht geladen werden.').waitFor();
 		failRecommendations = false;
 		await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();

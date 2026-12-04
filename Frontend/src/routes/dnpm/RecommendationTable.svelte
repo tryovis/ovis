@@ -60,14 +60,14 @@
 		headlineTitle={text.recommendationsTitle}
 		headlineDescription={text.recommendationsDescription}
 		loadingActive={true}
-		maxStoreValue={$maxStore.maximizeDnpmTherapyHistoryTable}
+		maxStoreValue={$maxStore.maximizeDnpmRecommendationTable}
 		onLoadError={() => {
 			failed = true;
 		}}
 		on:maximized={(event) =>
 			maxStore.update((values) => ({
 				...values,
-				maximizeDnpmTherapyHistoryTable: event.detail.maxStoreValue
+				maximizeDnpmRecommendationTable: event.detail.maxStoreValue
 			}))}
 	/>
 {/key}

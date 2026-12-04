@@ -11,6 +11,7 @@ type FixedSelection = {
 	key: string;
 	system: string;
 	value: string | number | boolean | null;
+	values?: (string | number | boolean | null)[];
 };
 
 /** Keep a view's scope outside the editable cohort filter, including OR groups. */
@@ -25,12 +26,28 @@ export function withFixedFilter(filter: string | null, fixedFilter: string | nul
 	return JSON.stringify({ operand: 'AND', children });
 }
 
-/** Only conjunctive equality scopes can be represented as ordinary Lens selections. */
+/** Equality scopes, including same-field alternatives, become ordinary Lens selections. */
 export function fixedFilterSelections(fixedFilter: string | null): FixedSelection[] {
 	if (!fixedFilter) return [];
 	const node = JSON.parse(fixedFilter) as FilterNode;
 	function leaves(filter: FilterNode): FixedSelection[] {
 		if (filter.operand === 'AND') return (filter.children ?? []).flatMap(leaves);
+		if (filter.operand === 'OR' && filter.children?.length) {
+			const alternatives = filter.children.map(leaves);
+			const first = alternatives[0][0];
+			if (
+				first &&
+				alternatives.every(
+					(items) =>
+						items.length === 1 && items[0].key === first.key && items[0].system === first.system
+				)
+			) {
+				return [
+					{ ...first, values: alternatives.flatMap(([item]) => item.values ?? [item.value]) }
+				];
+			}
+			return [];
+		}
 		if (
 			filter.key &&
 			filter.system &&

@@ -6,14 +6,10 @@
 	import TumorboardTimeChart from './TumorboardTimeChart.svelte';
 	import TherapyHistoryTable from '../dnpm/TherapyHistoryTable.svelte';
 	import RecommendationTable from '../dnpm/RecommendationTable.svelte';
-	import { labels } from '../dnpm/model';
-	import { locale } from '../../store/languageStore';
 
 	export let extended = false;
-	let selectedDnpmTable: 'recommendations' | 'therapyHistory' = 'recommendations';
-	$: text = labels[$locale === 'de' ? 'de' : 'en'];
 	$: upperMaximized = extended
-		? $maxStore.maximizeDnpmTherapyHistoryTable
+		? $maxStore.maximizeDnpmTherapyHistoryTable || $maxStore.maximizeDnpmRecommendationTable
 		: $maxStore.maximizeTumorboardTimeChart;
 
 	onMount(() => {
@@ -22,6 +18,7 @@
 			maximizeTumorboardChart: false,
 			maximizeTumorboardTable: false,
 			maximizeDnpmTherapyHistoryTable: false,
+			maximizeDnpmRecommendationTable: false,
 			maximizeTumorboardTimeChart: false
 		}));
 	});
@@ -35,32 +32,24 @@
 >
 	{#if extended}
 		<div
-			class="therapy-history-table box_style box_level2"
+			class="dnpm-tables"
+			class:maximized={upperMaximized}
 			style="display: {!$maxStore.maximizeTumorboardChart && !$maxStore.maximizeTumorboardTable
-				? 'block'
+				? 'grid'
 				: 'none'}"
 		>
-			<div class="dnpm-tabs navbar" role="group" aria-label="DNPM">
-				<button
-					class:active={selectedDnpmTable === 'recommendations'}
-					aria-pressed={selectedDnpmTable === 'recommendations'}
-					on:click={() => {
-						selectedDnpmTable = 'recommendations';
-					}}>{text.recommendationsTitle}</button
-				>
-				<button
-					class:active={selectedDnpmTable === 'therapyHistory'}
-					aria-pressed={selectedDnpmTable === 'therapyHistory'}
-					on:click={() => {
-						selectedDnpmTable = 'therapyHistory';
-					}}>{text.therapyHistoryTitle}</button
-				>
-			</div>
-			{#if selectedDnpmTable === 'recommendations'}
+			<div
+				class="box_style box_level2"
+				style="display: {!$maxStore.maximizeDnpmTherapyHistoryTable ? 'block' : 'none'}"
+			>
 				<RecommendationTable />
-			{:else}
+			</div>
+			<div
+				class="box_style box_level2"
+				style="display: {!$maxStore.maximizeDnpmRecommendationTable ? 'block' : 'none'}"
+			>
 				<TherapyHistoryTable />
-			{/if}
+			</div>
 		</div>
 	{:else}
 		<div
@@ -87,25 +76,25 @@
 </div>
 
 <style>
-	.dnpm-tabs {
-		display: flex;
-		gap: 6px;
-		padding: 0 0 6px;
-		border-bottom: 1px solid #8885;
+	.dnpm-tables {
+		grid-area: bar-chart;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		min-width: 0;
+		min-height: 0;
 	}
-	.dnpm-tabs button {
-		font: inherit;
-		color: inherit;
-		background: transparent;
-		border: 1px solid transparent;
-		border-radius: 4px;
-		padding: 5px 10px;
-		cursor: pointer;
+	.dnpm-tables > div {
+		min-width: 0;
+		min-height: 0;
 	}
-	.dnpm-tabs button.active {
-		background: #8882;
-		border-color: #8887;
-		font-weight: 600;
+	.dnpm-tables.maximized {
+		grid-template-columns: minmax(0, 1fr);
+		height: 100%;
+	}
+	@media (max-width: 1100px) {
+		.dnpm-tables:not(.maximized) {
+			grid-template-columns: minmax(0, 1fr);
+			overflow: auto;
+		}
 	}
 	.grid-container-tumorboard {
 		display: grid;
@@ -116,13 +105,8 @@
 		grid-template-areas: 'bar-chart pie-chart' 'table-chart table-chart';
 	}
 
-	.bar-chart,
-	.therapy-history-table {
+	.bar-chart {
 		grid-area: bar-chart;
-	}
-	.therapy-history-table {
-		min-width: 0;
-		min-height: 0;
 	}
 
 	.pie-chart {

@@ -1,6 +1,7 @@
 import { introspectToken, refreshToken, isTokenExpired, ensureValidToken } from '../keyCloakHandlers/authentication.js';
 import { authStore } from '../store/authStore.js';
 import { userStore } from '../store/userStore.js';
+import { resolveUserAppearance } from '../store/platformConfigStore';
 import { get } from 'svelte/store';
 import { setAccessTokenProvider, invalidateAuthenticatedRequests } from '$lib/request-auth';
 import { clearRequestCaches } from '../graphQl/request-cache.js';
@@ -186,12 +187,8 @@ class TokenService {
     userStore.set({
       currentUser: "",
       currentRole: "user",
-      currentLanguage: "de",
       currentTheme: false,
-      primaryColorRGB: { r: 0, g: 0, b: 0 },
-      primaryColor: "#000000",
-      colorPalette: ["#000000", "#000000"],
-      paletteName: "CCCMunich",
+      ...resolveUserAppearance({}),
       darkMode: false,
       chartShowTop5: true,
       chartHideNullValues: true,

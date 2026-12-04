@@ -16,6 +16,57 @@ export function applyFixedFilterSelection(
 ): boolean {
 	if (!dataPasser || !fixedFilter) return true;
 	const scopes = fixedFilterSelections(fixedFilter);
+	if (scopes.some((scope) => scope.values)) {
+		// Resolve each alias against the existing cohort before adding it. In
+		// particular, an excluded alias must not be reintroduced by Lens merging.
+		const original = dataPasser.getQueryAPI();
+		let groups = (original.length ? original : [[]]).map((group) =>
+			group.map((row) => ({ ...row, values: [...row.values] }))
+		);
+		for (const scope of scopes) {
+			groups = groups.flatMap((group) => {
+				let allowed = scope.values ?? [scope.value];
+				for (const row of group) {
+					if (row.system !== scope.system || row.key.replace(/^!/, '') !== scope.key) continue;
+					if (row.type === 'EQUALS' && row.values.length) {
+						allowed = allowed.filter((value) =>
+							row.values.some((item) => Object.is(value, item.value))
+						);
+					} else if (row.type === 'NEQUALS') {
+						allowed = allowed.filter(
+							(value) => !row.values.some((item) => Object.is(value, item.value))
+						);
+					}
+				}
+				if (!allowed.length) return [];
+				const id = `ovis-scope-${Date.now()}-${++selectionId}`;
+				const item: QueryItem = {
+					id,
+					key: scope.key,
+					system: scope.system,
+					type: 'EQUALS',
+					name: `${scope.system}:${scope.key}:EQUALS`,
+					values: allowed.map((value) => ({
+						name: String(value ?? ''),
+						value,
+						queryBindId: `${id}-${String(value)}`
+					}))
+				};
+				const existing = group.find(
+					(row) => row.key === scope.key && row.system === scope.system && row.type === 'EQUALS'
+				);
+				if (existing) {
+					existing.values = item.values;
+				} else if (!isQueryItemRedundantWithAssignedFilter(item, assignedFilter)) {
+					group.push(item);
+				}
+				return [group];
+			});
+			if (!groups.length) return false;
+		}
+		dataPasser.setQueryStoreAPI(groups);
+		return true;
+	}
 	const original = dataPasser.getQueryAPI();
 	let groups = (original.length ? original : [[]]).map((group) =>
 		group.map((row) => ({ ...row, values: [...row.values] }))

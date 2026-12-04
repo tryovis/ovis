@@ -297,3 +297,52 @@ test('picker cancellation discards the pending scope, and invalid confirmation n
 		assert.equal(applied, 1);
 	}
 });
+
+const aliasScope = JSON.stringify({
+	operand: 'OR',
+	children: ['nuclear', 'other'].map((value) => ({
+		system: 'therapy',
+		key: 'generalType',
+		type: 'EQUALS',
+		value
+	}))
+});
+test('alias scopes retain both values and survive subsequent Lens selections', () => {
+	const lens = createLensHarness(catalogue);
+	assert.equal(applyFixedFilterSelection(lens.dataPasser, aliasScope), true);
+	applyFixedFilterSelection(lens.dataPasser, aliasScope);
+	addChartQueryItem(lens.dataPasser, {
+		id: '-',
+		key: 'status',
+		name: 'status',
+		system: 'therapy',
+		type: 'EQUALS',
+		values: [{ name: 'Durchgeführt', value: 'Durchgeführt', queryBindId: '-' }]
+	});
+	assert.deepEqual(
+		lens
+			.query()[0]
+			.find((x) => x.key === 'generalType')
+			.values.map((x) => x.value),
+		['nuclear', 'other']
+	);
+	assert.match(JSON.stringify(localQuery(lens.ast(), 'therapy')), /nuclear/);
+	assert.match(JSON.stringify(localQuery(lens.ast(), 'therapy')), /other/);
+});
+test('alias scope intersects positive and negative cohort branches without widening', () => {
+	const excluded = { ...row(['nuclear']), type: 'NEQUALS', key: '!generalType' };
+	const lens = createLensHarness(catalogue, [
+		[row(['systemic'])],
+		[row(['nuclear', 'systemic'], 'b')],
+		[excluded]
+	]);
+	assert.equal(applyFixedFilterSelection(lens.dataPasser, aliasScope), true);
+	assert.deepEqual(
+		lens.query().map((group) => group.find((x) => x.type === 'EQUALS').values.map((x) => x.value)),
+		[['nuclear'], ['other']]
+	);
+	const incompatible = createLensHarness(catalogue, [[row(['systemic'])]]);
+	const before = incompatible.query();
+	assert.equal(applyFixedFilterSelection(incompatible.dataPasser, aliasScope), false);
+	assert.deepEqual(incompatible.query(), before);
+});
