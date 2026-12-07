@@ -23,6 +23,7 @@
 	import { userStore } from '../store/userStore';
 	import { addChartQueryItem } from '../tableFilterItems';
 	import { copyFilterValue } from '$lib/copy-filter-value';
+	import { markTiming } from '$lib/startup-performance';
 
 	const emptyIcon = iconPath('null-off.svg');
 	type LegendPosition = 'top' | 'left' | 'bottom' | 'right' | 'center' | 'chartArea';
@@ -139,6 +140,8 @@
 			await tick();
 			if (!categoryRequest.isCurrent(request)) return;
 			renderCategoryChart();
+			markTiming(`chart.${selectedCollection}.${selectedValue}.first-render`);
+			markTiming('content.first-category-chart');
 		} catch (error) {
 			if (!categoryRequest.isCurrent(request)) return;
 			// Keep the failed key latched: clearing it triggers an immediate reactive retry loop.

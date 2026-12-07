@@ -73,12 +73,6 @@
 {/key}
 
 <style>
-	:global(#generic_dnpmOverviewTable thead tr:first-child th.dnpm-schema-missing) {
-		color: #b42318 !important;
-	}
-	:global(.dark-mode #generic_dnpmOverviewTable thead tr:first-child th.dnpm-schema-missing) {
-		color: #ffaaaa !important;
-	}
 	.load-error {
 		padding: 10px;
 		background: #fff0f1;

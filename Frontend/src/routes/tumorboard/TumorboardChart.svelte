@@ -44,7 +44,7 @@
 	headlineTitle={title}
 	headlineTooltip={'<p><b>' + title + '</b><hr></p>' + $t('tooltip_GenericChart')}
 	initialDropdownValue={selectedDropdown}
-	legendPosition="right"
+	legendPosition={extended ? 'bottom' : 'right'}
 	maxStoreValue={$maxStore.maximizeTumorboardChart}
 	showChartStoreValue={$configStore[prefix + 'ShowChart']}
 	showTop5StoreValue={$configStore[prefix + 'ShowTop5']}

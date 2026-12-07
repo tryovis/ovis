@@ -32,6 +32,7 @@
   import { apiPath, appPath, iconPath } from '$lib/path-utils';
   import { authenticatedFetch } from '$lib/request-auth';
   import { version as appVersion } from '../../package.json';
+  import { beginTiming, catalogueTimingDetails, installPerformanceDiagnostics, markTiming, startTimingRun, timeAsync, timeSync } from '$lib/startup-performance';
   import { applyChartDisplayPreferences } from '../store/configStore.js';
   import { resolveChartDisplayPreferences } from '../store/chartDisplayPreferences.js';
   import { flushUsageEvents, stopUsageTracking, trackUsageEvent } from '$lib/usage-tracking';
@@ -115,6 +116,7 @@
   let storeLoaded = false;
   let sessionInterval = 30; // In Sekunden
   let lastCatalogueRevision: string | null = null;
+  let lastCatalogueEtag: string | null = null;
   let catalogueRequestNumber = 0;
   let cataloguePollingInterval: ReturnType<typeof setInterval>;
   let platformConfigPollingInterval: ReturnType<typeof setInterval>;
@@ -224,6 +226,9 @@
     $locale
   );
   onMount(async () => {
+    installPerformanceDiagnostics(appVersion);
+    startTimingRun('page-load');
+    const finishStartup = beginTiming('startup.initialize');
     filterTrackingStartedAt = Date.now();
     disconnectLensQueryRefresh = installLensQueryRefreshBridge();
     updateMobileLayout();
@@ -244,9 +249,9 @@
     // --------------------------------------------------------
 
     try {
-      await loadPlatformConfiguration();
+      await timeAsync('startup.platform-config', () => loadPlatformConfiguration());
       console.log('Initializing token validation...');
-      await tokenService.initializeTokenValidation();
+      await timeAsync('startup.restore-session', () => tokenService.initializeTokenValidation());
 
       // If authenticated after validation, run init logic
       if (get(authStore)) {
@@ -263,9 +268,11 @@
       }, 60000);
 
     } catch (error) {
+      finishStartup('error');
       console.error('Failed to initialize token validation:', error);
     } finally {
       isInitializing = false;
+      finishStartup();
     }
   });
 
@@ -276,6 +283,7 @@
       catalogueData = [];
       catalogueJSON = Promise.resolve('[]');
       lastCatalogueRevision = null;
+      lastCatalogueEtag = null;
       catalogueRequestNumber++;
       lastUpdate.clear();
       storeLoaded = false;
@@ -287,12 +295,23 @@
   });
 
   async function loadCatalogue() {
+    const finish = beginTiming('catalogue.fetch-and-decode');
+    let details = {};
     const requestNumber = ++catalogueRequestNumber;
     try {
       const requestUser = get(userStore).currentUser;
-      const response = await authenticatedFetch(`${apiPath('catalogue')}?t=${Date.now()}`);
+      const response = await timeAsync('catalogue.headers', () => authenticatedFetch(apiPath('catalogue'), {
+        headers: lastCatalogueEtag ? { 'If-None-Match': lastCatalogueEtag } : {}
+      }));
+      details = catalogueTimingDetails(response);
+      if (!get(authStore) || get(userStore).currentUser !== requestUser || requestNumber !== catalogueRequestNumber) return false;
+      if (response.status === 304 && lastCatalogueEtag && lastCatalogueRevision) {
+        finish('ok', details);
+        return false;
+      }
       if (!response.ok) return false;
-      const result = await response.json();
+      const body = await timeAsync('catalogue.body', () => response.text());
+      const result = timeSync('catalogue.parse', () => JSON.parse(body));
       if (!get(authStore) || get(userStore).currentUser !== requestUser || requestNumber !== catalogueRequestNumber) return false;
 
       if (result.error) {
@@ -302,24 +321,32 @@
 
       if (!Array.isArray(result.data) || typeof result.revision !== 'string') return false;
       if (result.revision !== lastCatalogueRevision) {
+        const serialized = timeSync('catalogue.serialize', () => JSON.stringify(result.data));
         catalogueData = result.data;
         lastCatalogueRevision = result.revision;
         catalogueSource = result.source;
 
         // Update the promise for reactive components
-        catalogueJSON = Promise.resolve(JSON.stringify(catalogueData));
+        catalogueJSON = Promise.resolve(serialized);
+        lastCatalogueEtag = response.headers.get('etag');
+        finish('ok', details);
 
         console.log(`🔄 Catalogue updated from ${result.source} source (${Math.round(result.size/1024)}KB, ${new Date(result.timestamp).toLocaleTimeString()})`);
         return true;
       }
+      lastCatalogueEtag = response.headers.get('etag');
+      finish('ok', details);
     } catch (error) {
       console.error('Failed to load catalogue:', error);
       return false;
+    } finally {
+      finish('error', details);
     }
     return false;
   }
 
   async function runInitLogic() {
+    const finishSession = beginTiming('session.initialize');
     const generation = ++sessionGeneration;
     sessionLoadFailed = false;
     sessionStartTime = Date.now();
@@ -330,15 +357,18 @@
     try {
       const [, users, chartTheme] = await Promise.all([
         loadCatalogue(),
-        isAnonymousDemo ? [] : getUser(null, 1000),
-        import('$lib/chartTheme'),
-        $page.route.id === '/' ? preloadCode('/patient-cohort') : undefined
+        isAnonymousDemo ? [] : timeAsync('session.user-profile', () => getUser(null, 1000)),
+        timeAsync('session.chart-code', () => import('$lib/chartTheme')),
+        $page.route.id === '/' ? timeAsync('session.page-code', () => preloadCode('/patient-cohort')) : undefined,
+        timeAsync('session.filter-code', () => import('@samply/lens'))
       ]);
       if (generation !== sessionGeneration) return;
       cleanupChartThemeSync ??= chartTheme.initChartThemeSync();
       currentUser = userId;
       if (isAnonymousDemo) {
         storeLoaded = true;
+        markTiming('session.ready');
+        finishSession();
         return;
       }
 
@@ -363,6 +393,8 @@
       void updateUser(userId, currentUserDB.firstLogin ? { lastLogin } : { firstLogin: lastLogin, lastLogin })
         .catch((error) => console.error('Failed to record login time:', error));
       storeLoaded = true;
+      markTiming('session.ready');
+      finishSession();
       startUpdateTimer();
       document.addEventListener('mousemove', resetInactivityTimer);
       document.addEventListener('keydown', resetInactivityTimer);
@@ -372,6 +404,8 @@
       if (generation !== sessionGeneration) return;
       sessionLoadFailed = true;
       console.error('Failed to initialize the session:', error);
+    } finally {
+      finishSession('error');
     }
   }
 

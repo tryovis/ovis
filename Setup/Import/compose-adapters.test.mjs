@@ -8,6 +8,28 @@ const service = 'ovis-backend-data-import';
 const secrets = ['ONKOSTAR_DB_PASSWORD', 'UTMS_DB_PASSWORD', 'FHIR_PASSWORD',
 	'LDAP_BIND_CREDENTIAL', 'KEYCLOAK_ADMIN_PASSWORD', 'POSTGRES_PASSWORD', 'OVIS_ROOT_PASSWORD'];
 for (const file of ['compose.yaml', 'compose-image.yaml']) {
+	test(file + ': DNPM opt-in reaches every Onkostar credential mode', () => {
+		for (const mode of ['env-file', 'encrypted-file', 'prompt-per-import', 'env', 'age']) {
+			for (const enabled of ['', 'false', 'true']) {
+				const result = spawnSync('docker', ['compose', '--env-file', '.env.example',
+					'-f', file, 'config', '--format', 'json'], {
+					cwd, encoding: 'utf8', windowsHide: true, env: {
+						...process.env, OVIS_IMPORT_MODE: 'onkostar',
+						OVIS_IMPORT_CREDENTIAL_MODE: mode, OVIS_DNPM_ENABLED: enabled
+					}
+				});
+				assert.ifError(result.error);
+				assert.equal(result.status, 0, result.stderr);
+				const services = JSON.parse(result.stdout).services;
+				const expected = enabled || 'false';
+				for (const name of [service, 'ovis-backend-mongodb-data-preprocessing']) {
+					assert.equal(services[name].environment.OVIS_DNPM_ENABLED, expected,
+						`${mode}, DNPM=${enabled || 'default'}: ${name}`);
+				}
+				assert.equal(services['ovis-frontend'].environment.PUBLIC_DNPM_ENABLED, expected);
+			}
+		}
+	});
 	test(file + ': only credentials for the selected source reach the importer', () => {
 		const render = (source, mode, overrides = {}) => spawnSync('docker', ['compose', '--env-file', '.env.example',
 			'-f', file, 'config', '--format', 'json'], {

@@ -11,6 +11,7 @@ const { parse, valueFromASTUntyped } = require('../../Backend/Apollo/node_module
 const base = process.env.OVIS_TEST_URL || 'http://127.0.0.1:5198';
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname));
 const disabled = process.env.OVIS_TEST_DNPM_DISABLED === 'true';
+const performanceDiagnostics = process.env.OVIS_TEST_PERFORMANCE === 'true';
 const out = path.resolve(process.env.OVIS_TEST_OUTPUT || 'dnpm-recommendations-results');
 fs.mkdirSync(out, { recursive: true });
 const common = { patID: 'SYN-P1', tumorID: 'SYN-T1', gender: 'w' };
@@ -70,6 +71,7 @@ const events = [
 const rows = events.map(createDnpmRecommendationEnricher(events));
 const requests = [],
 	errors = [];
+const catalogueRequests = [];
 let failRecommendations = false;
 const stored = {
 	currentUser: 'synthetic-dnpm-test',
@@ -124,6 +126,7 @@ const boards = ['mtb', 'MTB', 'credos'].map((type, i) => ({
 	patID: 'MTB-P' + i,
 	tumorID: 'MTB-T' + i,
 	type,
+	histology: '8140/3 – Adenokarzinom',
 	tumorBoardOccurrenceDate: Date.UTC(2026, 0, 1)
 }));
 function respond(name, args) {
@@ -161,7 +164,7 @@ function respond(name, args) {
 			collection,
 			count: 1
 		}));
-	if (name === 'getCategoryChart') return { label: [], count: [] };
+	if (name === 'getCategoryChart') return { label: ['zugestimmt', 'widerrufen'], count: [8, 2] };
 	if (name === 'getTableCount') return args.collection === 'dnpm' ? matching(args).length : 0;
 	if (name === 'getDnpm')
 		return matching(args).slice(args.offset ?? 0, (args.offset ?? 0) + (args.limit ?? 100));
@@ -186,27 +189,41 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, locale: 'de-DE' });
 page.on('pageerror', (error) => errors.push(error.message));
 await page.addInitScript(
-	(value) => localStorage.setItem('loggedInUser', JSON.stringify(value)),
-	stored
+	({ value, diagnostics }) => {
+		localStorage.setItem('loggedInUser', JSON.stringify(value));
+		if (diagnostics) localStorage.setItem('ovis.performance', '1');
+	},
+	{ value: stored, diagnostics: performanceDiagnostics }
 );
-await page.route('**/*', async (route) => {
+async function mockRoute(route) {
 	const request = route.request(),
 		url = new URL(request.url());
 	if (url.origin !== new URL(base).origin) return route.abort();
-	if (url.pathname.includes('/api/keycloak/'))
+	if (url.pathname.includes('/api/keycloak/')) {
+		if (performanceDiagnostics) await new Promise((resolve) => setTimeout(resolve, 120));
 		return route.fulfill({
 			json: { active: true, preferred_username: stored.currentUser, ...stored.keycloakTokens }
 		});
-	if (url.pathname === '/api/catalogue')
-		return route.fulfill({
-			json: {
+	}
+	if (url.pathname === '/api/catalogue') {
+		catalogueRequests.push({ validator: (await request.allHeaders())['if-none-match'] ?? null });
+		const etag = 'W/"synthetic-catalogue"';
+		const headers = { etag, 'server-timing': 'catalogue_auth;dur=2, catalogue_source;dur=3' };
+		if (request.headers()['if-none-match'] === etag)
+			return route.fulfill({ status: 304, headers });
+		const body = Buffer.from(JSON.stringify({
 				data: [],
 				revision: 'synthetic-dnpm',
 				source: 'fixture',
 				timestamp: Date.now(),
 				size: 0
-			}
-		});
+			}));
+		// Route interception supplies decoded bytes. Actual HTTP gzip is covered by catalogueDelivery.mjs.
+		return route.fulfill({ body, headers: {
+			...headers, 'content-type': 'application/json',
+			'content-length': String(body.length), 'x-ovis-catalogue-bytes': String(body.length)
+		} });
+	}
 	if (url.pathname.endsWith('/graphql')) {
 		const body = request.postDataJSON(),
 			data = {};
@@ -220,6 +237,8 @@ await page.route('**/*', async (route) => {
 					])
 				);
 				requests.push({ name, args });
+				if (performanceDiagnostics && name === 'getTableCount')
+					await new Promise((resolve) => setTimeout(resolve, 240));
 				if (failRecommendations && name === 'getDnpm' && args.filter.includes('recommendation'))
 					return route.fulfill({ json: { errors: [{ message: 'Synthetic failure' }] } });
 				data[field.alias?.value ?? name] = selection(respond(name, args), field.selectionSet);
@@ -227,7 +246,22 @@ await page.route('**/*', async (route) => {
 		return route.fulfill({ json: { data } });
 	}
 	return route.continue();
-});
+}
+await page.route('**/*', mockRoute);
+
+async function readPerformanceReport(target, reason) {
+	await target.waitForFunction(() => JSON.parse(window.ovisPerformance.json()).entries.some((entry) => entry.phase === 'content.first-table-draw'));
+	const report = await target.evaluate(() => JSON.parse(window.ovisPerformance.json()));
+	assert.equal(report.reason, reason);
+	assert.ok(report.entries.some((entry) => entry.phase === 'session.ready'));
+	assert.ok(report.entries.some((entry) => entry.phase.endsWith('.count') && entry.durationMs >= 220));
+	assert.ok(report.entries.some((entry) => entry.phase.endsWith('.rows') && entry.status === 'ok'));
+	const serialized = JSON.stringify(report);
+	for (const sensitive of [stored.currentUser, 'synthetic-token', 'synthetic-refresh', 'SYN-P1', 'MTB-P0', 'synthetic-password'])
+		assert.ok(!serialized.includes(sensitive), sensitive);
+	fs.writeFileSync(path.join(out, `performance-${reason}.json`), JSON.stringify(report, null, 2));
+	return report;
+}
 try {
 	await page.goto(base + '/dnpm');
 	const accept = page.getByRole('button', { name: /^(Akzeptieren|Accept)$/ });
@@ -244,28 +278,32 @@ try {
 	} else {
 		const overview = page.locator('#generic_dnpmOverviewTable');
 		await overview.getByText('MTB-P0', { exact: true }).first().waitFor({ state: 'attached' });
+		if (performanceDiagnostics) {
+			const initial = await readPerformanceReport(page, 'page-load');
+			const catalogue = initial.entries.find((entry) => entry.phase === 'catalogue.fetch-and-decode');
+			assert.equal(catalogue.httpStatus, 200);
+			assert.equal(catalogue.status, 'ok');
+			assert.equal(catalogue.serverAuthMs, 2);
+			assert.ok(catalogue.transferBytes > 0 && catalogue.decodedBytes > 0);
+			await page.waitForFunction(() => JSON.parse(window.ovisPerformance.json()).entries.some((entry) => entry.phase === 'catalogue.fetch-and-decode' && entry.httpStatus === 304 && entry.status === 'ok'), null, { timeout: 35000 });
+			await readPerformanceReport(page, 'page-load');
+			assert.equal(await overview.locator('tbody tr').count(), 2);
+		}
 		assert.equal(await overview.locator('tbody tr').count(), 2);
 		assert.ok(!(await overview.innerText()).includes('MTB-P2'));
+		assert.equal(await overview.locator('thead tr').first().locator('th').count(), 12);
+		assert.doesNotMatch(await overview.locator('thead').innerText(), /NCT-M|Rat\.Empf/);
+		const histology = overview.locator('tbody tr').first().locator('td').nth(3);
+		assert.equal(await histology.innerText(), '8140/3');
+		assert.equal(await histology.locator('.tooltiptext').textContent(), '8140/3 – Adenokarzinom');
 		const table = page.locator('#generic_dnpmRecommendationTable');
-		await table.getByRole('button', { name: 'Anzeigen (2)', exact: true }).waitFor();
+		await table.getByText('abgelehnt', { exact: true }).first().waitFor({ state: 'attached' });
 		await page.locator('#generic_dnpmTherapyHistoryTable').waitFor();
 		assert.equal(await table.locator('tbody tr').count(), 2);
 		assert.ok((await table.innerText()).includes('abgelehnt'));
 		assert.ok(!(await table.innerText()).includes('THERAPY ONLY'));
-		await table.getByRole('button', { name: 'Anzeigen (2)', exact: true }).click();
-		const dialog = page.getByRole('dialog', { name: 'DNPM · Verlauf' });
-		await dialog.waitFor();
-		assert.equal(await dialog.locator('details').count(), 2);
-		assert.ok((await dialog.innerText()).includes('DNPM Trial Two'));
-		assert.ok((await dialog.innerText()).includes('DNPM A / B'));
-		assert.ok((await dialog.innerText()).includes('<script>bad()</script>'));
-		assert.equal(await dialog.locator('script').count(), 0);
-		await page.screenshot({ path: path.join(out, 'recommendation-history.png') });
-		await dialog.getByRole('button', { name: 'Schließen' }).click();
-		await table.getByRole('button', { name: 'Anzeigen (0)', exact: true }).click();
-		assert.ok((await dialog.innerText()).includes('Keine zugeordneten DNPM-Follow-ups'));
-		assert.ok(!(await dialog.innerText()).includes('THERAPY ONLY'));
-		await page.keyboard.press('Escape');
+		assert.equal(await table.getByRole('button', { name: /Anzeigen/ }).count(), 0);
+		assert.equal(await page.locator('#dnpm-history-title').count(), 0);
 		const filter = table.locator('thead input').nth(6);
 		await filter.fill('DNPM Trial');
 		await filter.dispatchEvent('change');
@@ -274,8 +312,12 @@ try {
 		);
 		await filter.fill('');
 		await filter.dispatchEvent('change');
-		await table.getByRole('button', { name: 'Anzeigen (0)', exact: true }).waitFor();
-		for (const width of [1920, 1280]) {
+		await page.waitForFunction(
+			() => document.querySelectorAll('#generic_dnpmRecommendationTable tbody tr').length === 2
+		);
+		await filter.blur();
+		await page.keyboard.press('Escape');
+		for (const width of [1920, 1600, 1280]) {
 			await page.setViewportSize({ width, height: width === 1920 ? 1080 : 800 });
 			await page.waitForTimeout(600);
 			await page.screenshot({ path: path.join(out, `recommendations-${width}.png`) });
@@ -289,24 +331,81 @@ try {
 			const panels = await page.locator('.dnpm-tables > div').evaluateAll((elements) =>
 				elements.map((el) => {
 					const r = el.getBoundingClientRect();
-					return { x: r.x, y: r.y, right: r.right };
+					return { x: r.x, y: r.y, right: r.right, width: r.width };
 				})
 			);
 			assert.ok(Math.abs(panels[0].y - panels[1].y) < 2, 'Tables share a row');
 			assert.ok(panels[0].right <= panels[1].x + 2, 'Tables sit side by side');
+			assert.ok(
+				Math.abs(panels[0].width / panels[1].width - 2) < 0.1,
+				'Recommendations get 50%, therapy history 25%'
+			);
+			const overflow = await page
+				.locator('.dnpm-tables .data-table, .pie-chart')
+				.evaluateAll((elements) =>
+					elements.map((el) => ({ width: el.clientWidth, scroll: el.scrollWidth }))
+				);
+			assert.ok(
+				overflow.every((el) => el.scroll <= el.width + 2),
+				`No horizontal panel scrolling at ${width}: ${JSON.stringify(overflow)}`
+			);
+			const chart = await page.locator('.pie-chart').boundingBox();
+			const root = await page.locator('[data-testid="tumorboard-overview"]').boundingBox();
+			assert.ok(chart.x + chart.width <= root.x + root.width + 2, 'Chart stays inside the page');
+			assert.ok(Math.abs(chart.width / root.width - 0.25) < 0.02, 'Chart gets 25%');
+		}
+		for (const selector of [
+			'.dnpm-tables > div:first-child',
+			'.dnpm-tables > div:last-child',
+			'.pie-chart'
+		]) {
+			const panel = page.locator(selector);
+			const toggle = panel.locator('.icons-container button').last();
+			const normal = await panel.boundingBox();
+			await toggle.click();
+			await page.waitForTimeout(300);
+			const maximized = await panel.boundingBox();
+			assert.ok(maximized.width > normal.width * 1.5, 'Maximizing expands the panel');
+			await toggle.click();
+			await page.waitForTimeout(300);
+			const restored = await panel.boundingBox();
+			assert.ok(
+				Math.abs(restored.width - normal.width) < 2,
+				'Restoring preserves panel proportions'
+			);
 		}
 		await page
 			.locator('#generic_dnpmTherapyHistoryTable tbody')
 			.getByText('THERAPY ONLY', { exact: true })
 			.waitFor({ state: 'attached' });
-		await table.getByRole('button', { name: 'Anzeigen (2)', exact: true }).waitFor();
+		await table.getByText('abgelehnt', { exact: true }).first().waitFor({ state: 'attached' });
 		failRecommendations = true;
 		await page.reload();
 		await page.getByRole('alert').getByText('Die Übersicht konnte nicht geladen werden.').waitFor();
 		failRecommendations = false;
 		await page.getByRole('button', { name: 'Erneut laden', exact: true }).click();
-		await table.getByRole('button', { name: 'Anzeigen (2)', exact: true }).waitFor();
+		await table.getByText('abgelehnt', { exact: true }).first().waitFor({ state: 'attached' });
 		assert.ok(!requests.some((r) => ['getStudyOverview', 'getAllTherapies'].includes(r.name)));
+	}
+	if (performanceDiagnostics && !disabled) {
+		const loginPage = await browser.newPage();
+		loginPage.on('pageerror', (error) => errors.push(error.message));
+		await loginPage.route('**/*', mockRoute);
+		await loginPage.goto(base + '/dnpm');
+		await loginPage.waitForFunction(() => !!window.ovisPerformance);
+		await loginPage.evaluate(() => window.ovisPerformance.enable());
+		await loginPage.locator('form input[type="text"]').fill(stored.currentUser);
+		await loginPage.locator('form input[type="password"]').fill('synthetic-password');
+		await loginPage.locator('form button[type="submit"]').click();
+		await loginPage.locator('#generic_dnpmOverviewTable').getByText('MTB-P0', { exact: true }).first().waitFor({ state: 'attached' });
+		const loginReport = await readPerformanceReport(loginPage, 'login');
+		assert.ok(loginReport.entries.some((entry) => entry.phase === 'login.keycloak' && entry.durationMs >= 110));
+		assert.ok(loginReport.entries.some((entry) => entry.phase === 'login.user-profile' && entry.status === 'ok'));
+		await loginPage.evaluate(() => window.ovisPerformance.disable());
+		await loginPage.reload();
+		await loginPage.locator('#generic_dnpmOverviewTable').getByText('MTB-P0', { exact: true }).first().waitFor({ state: 'attached' });
+		assert.deepEqual(await loginPage.evaluate(() => JSON.parse(window.ovisPerformance.json()).entries), []);
+		await loginPage.close();
 	}
 	assert.deepEqual(errors, []);
 	fs.writeFileSync(
@@ -315,6 +414,7 @@ try {
 	);
 	console.log(JSON.stringify({ disabled, passed: true, requests: requests.length }));
 } catch (error) {
+	if (performanceDiagnostics) fs.writeFileSync(path.join(out, 'performance-failure.json'), JSON.stringify({ catalogueRequests, report: await page.evaluate(() => JSON.parse(window.ovisPerformance.json())) }, null, 2));
 	await page.screenshot({ path: path.join(out, 'failure.png') });
 	console.error(
 		JSON.stringify({ errors, text: (await page.locator('body').innerText()).slice(0, 3500) })

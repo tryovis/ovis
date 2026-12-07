@@ -8,7 +8,11 @@
 	let failed = false;
 	let retry = 0;
 	$: text = labels[$locale === 'de' ? 'de' : 'en'];
-	$: columns = therapyHistoryColumns($t, $locale);
+	const columnWidths = [10, 10, 9, 23, 23, 25];
+	$: columns = therapyHistoryColumns($t, $locale).map((column, index) => ({
+		...column,
+		width: `${columnWidths[index]}%`
+	}));
 
 	function handleMaximized(event: any) {
 		maxStore.update((values) => ({

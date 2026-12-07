@@ -243,7 +243,7 @@ async function processOmock() {
 	return processingPromise;
 }
 
-async function serveCatalogue(res) {
+async function serveCatalogue(req, res) {
 	const stats = await safeStat(CATALOGUE_PATH);
 	if (!stats?.isFile()) {
 		return sendJson(
@@ -260,6 +260,12 @@ async function serveCatalogue(res) {
 		);
 	}
 
+	const etag = `"${stats.mtime.getTime()}-${stats.size}"`;
+	if (req.headers['if-none-match'] === etag) {
+		res.writeHead(304, { ETag: etag });
+		res.end();
+		return;
+	}
 	const raw = await fs.readFile(CATALOGUE_PATH, 'utf-8');
 	const parsed = JSON.parse(raw);
 
@@ -273,7 +279,7 @@ async function serveCatalogue(res) {
 			data: parsed
 		},
 		{
-			ETag: `"${stats.mtime.getTime()}-${stats.size}"`,
+			ETag: etag,
 			'Last-Modified': stats.mtime.toUTCString()
 		}
 	);
@@ -345,7 +351,7 @@ const server = http.createServer(async (req, res) => {
 			req.method === 'GET' &&
 			(url.pathname === '/catalogue' || url.pathname === '/ovis-catalogue.json')
 		) {
-			return await serveCatalogue(res);
+			return await serveCatalogue(req, res);
 		}
 
 		if (req.method === 'POST' && (url.pathname === '/omock' || url.pathname === '/omock.json')) {

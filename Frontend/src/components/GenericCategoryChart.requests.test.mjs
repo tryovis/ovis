@@ -107,6 +107,7 @@ function createHarness(fetchCategory, options = {}) {
 			return table;
 		},
 		changeRowCount: () => {},
+		markTiming: () => {},
 		addUserFilter: async (filter) => options.userFilter
 			? { operand: 'AND', children: [filter, options.userFilter] }
 			: filter,

@@ -113,3 +113,21 @@ Recorded on 2026-09-17 against the final production build: all 22 scenarios pass
 with zero browser errors. Full/filtered CSV downloads contained 13/5 nuclear
 medicine records and 8/3 other therapy records. Screenshots wait for Chart.js
 animation and require more painted chart pixels than legend swatches alone.
+
+## Startup performance diagnostics
+
+Run the DNPM browser suite with `OVIS_TEST_PERFORMANCE=true` to also verify
+opt-in timing reports for restored sessions, a fresh login, deliberately delayed
+Keycloak/count responses, and disabling diagnostics across a reload:
+
+```sh
+OVIS_TEST_PERFORMANCE=true node e2e/dnpmRecommendations.mjs
+```
+
+The test writes `performance-page-load.json` and `performance-login.json` using
+synthetic data. Live measurement instructions: [PERFORMANCE.md](../PERFORMANCE.md).
+
+The performance run also waits for an automatic catalogue poll and verifies a
+304 response without clearing the displayed tables. `node e2e/catalogueDelivery.mjs`
+checks real gzip HTTP transport in Chrome against a temporary local server,
+including authorization and policy changes. Both suites use synthetic data only.

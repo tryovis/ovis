@@ -281,7 +281,7 @@ export function createTable(
 					const tableCell = cell as HTMLElement;
 					if (renderCellAction(tableCell, _rowData, columns[colIndex])) return;
 					if (tableID !== 'userManagementTable') {
-						truncateCellData(tableCell, cellData, colIndex, this.api());
+						truncateCellData(tableCell, cellData, colIndex, this.api(), columns[colIndex].displayValue);
 					}
 
 					bindCellClickHandler(
@@ -357,7 +357,7 @@ export function createTable(
 						if (renderCellAction(this, api.row(rowIndex).data(), columns[_colIdx])) return;
 						const cellData = api.cell(this).data() as string | string[] | null;
 						if (tableID !== 'userManagementTable') {
-							truncateCellData(this, cellData, _colIdx, api);
+							truncateCellData(this, cellData, _colIdx, api, columns[_colIdx].displayValue);
 						}
 						bindCellClickHandler(
 							() => dataTable,
@@ -485,7 +485,8 @@ function truncateCellData(
 	cell: HTMLElement,
 	cellData: string | string[] | null | undefined,
 	colIndex: number,
-	api: Api<unknown>
+	api: Api<unknown>,
+	displayValue?: (value: string) => string
 ) {
 	const processedCellData = Array.isArray(cellData) ? cellData.join(', ') : (cellData ?? '') + '';
 	const settings = api.settings()[0];
@@ -493,6 +494,10 @@ function truncateCellData(
 		// A redraw can replace the table before this callback runs. Never use the
 		// jQuery DataTable() constructor here: it can resurrect a destroyed table.
 		if (!cell.isConnected || settings?.bDestroying || !settings?.aoColumns[colIndex]) return;
+		if (displayValue) {
+			jQuery(cell).html(`<span class="tooltip"><span class="tooltiptext">${escapeHtml(processedCellData)}</span>${escapeHtml(cellText(displayValue(processedCellData)))}</span>`);
+			return;
+		}
 
 		const charWidth = 7; // Average character width in pixels (adjust if necessary)
 		const cellWidth = jQuery(cell).width() ?? 0;
@@ -536,7 +541,9 @@ function adjustColumnWidths(api: Api<unknown>, columns: ConfigColumns[]) {
 
 		cells.each(function (this: HTMLElement) {
 			const cell = jQuery(this);
-			const cellContentWidth = cell.text().length * 7; // Estimate width based on character count
+			const displayValue = columns[idx].displayValue;
+			const visibleText = displayValue ? displayValue(String(api.cell(this).data() ?? '')) : cell.text();
+			const cellContentWidth = visibleText.length * 7; // Estimate width based on visible text
 			if (cellContentWidth > maxContentWidth) {
 				maxContentWidth = cellContentWidth;
 			}

@@ -14,6 +14,7 @@ assert.ok(
 const out = path.resolve(process.env.OVIS_TEST_OUTPUT || 'table-resize-results');
 fs.mkdirSync(out, { recursive: true });
 const mobile = process.argv.includes('--mobile');
+const diagnosisDetails = process.argv.includes('--diagnosis-details');
 const diagnosisChart = process.argv.includes('--diagnosis-chart');
 const suggestions = process.argv.includes('--suggestions');
 const browser = await chromium.launch({
@@ -618,10 +619,56 @@ async function runDiagnosisChart() {
 		throw error;
 	}
 }
+async function runDiagnosisDetails() {
+	for (const width of [1920, 1600, 1280]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto(base + '/diagnosis');
+		const accept = page.getByRole('button', { name: /^(Akzeptieren|Accept)$/ });
+		await accept.waitFor({ timeout: 1000 }).catch(() => {});
+		if (await accept.isVisible()) await accept.click();
+		await page.locator('#generic_diagnosisHistologyTable tbody td.histology-date').first().waitFor();
+		await page.waitForTimeout(800);
+		const measurements = await page.locator('.histology-table').evaluate(panel => {
+			const date = panel.querySelector('tbody td.histology-date');
+			const mix = date.nextElementSibling;
+			const range = document.createRange(); range.selectNodeContents(date);
+			const text = range.getBoundingClientRect();
+			const cell = date.getBoundingClientRect();
+			const grid = panel.parentElement.getBoundingClientRect();
+			const diagnostic = document.querySelector('.diagnostic-table').getBoundingClientRect();
+			return { font: getComputedStyle(date).fontSize, cellWidth: cell.width, tableFont: getComputedStyle(date.closest('table')).fontSize, date: date.textContent, textRight: text.right, cellRight: cell.right,
+				panelRight: panel.getBoundingClientRect().right, mixLeft: mix.getBoundingClientRect().left, textLeft: text.left, cellLeft: cell.left,
+				histologyRatio: panel.getBoundingClientRect().width / grid.width,
+				diagnosticRatio: diagnostic.width / grid.width };
+		});
+		await page.screenshot({path: path.join(out, `diagnosis-details-${width}.png`)});
+		assert.equal(measurements.date, '01.01.2026');
+		assert.ok(measurements.textLeft >= measurements.cellLeft, 'Date starts inside its cell');
+		assert.ok(measurements.textRight <= measurements.cellRight - 8, `Full date retains right padding: ${JSON.stringify(measurements)}`);
+		assert.ok(measurements.textRight < measurements.panelRight, 'Date stays inside the visible panel');
+		const overflow = await page.locator('.histology-table .data-table, .diagnostic-table .data-table, .histology-table .table-scroll-container, .diagnostic-table .table-scroll-container').evaluateAll(elements => elements.map(el => ({width: el.clientWidth, scroll: el.scrollWidth})));
+		assert.ok(overflow.every(el => el.scroll <= el.width + 2), `Tables fit: ${JSON.stringify(overflow)}`);
+		assert.ok(measurements.mixLeft - measurements.textRight >= 8, 'Date is separated from Mix');
+		const diagnosticDate = await page.locator('#generic_diagnosisDiagnosticTable tbody tr').first().locator('td').last().evaluate(cell => {
+			const range = document.createRange(); range.selectNodeContents(cell);
+			return {right: range.getBoundingClientRect().right, panelRight: cell.closest('.box_level2').getBoundingClientRect().right};
+		});
+		assert.ok(diagnosticDate.right <= diagnosticDate.panelRight - 4, 'Diagnostic date stays fully visible');
+		assert.ok(Math.abs(measurements.histologyRatio - 0.36) < 0.02);
+		assert.ok(Math.abs(measurements.diagnosticRatio - 0.24) < 0.02);
+		await page.screenshot({path: path.join(out, `diagnosis-details-${width}.png`)});
+		cases.push({width, ...measurements});
+	}
+	await page.goto(base + '/footer-version');
+	await page.getByText('v1.6.0', {exact:true}).waitFor();
+	await page.screenshot({path: path.join(out, 'release-1.6.0.png')});
+}
 let failure;
 try {
 	const baseline = process.argv.includes('--baseline');
-	if (suggestions) {
+	if (diagnosisDetails) {
+		await runDiagnosisDetails();
+	} else if (suggestions) {
 		await runColumnSuggestions();
 	} else if (diagnosisChart) {
 		await runDiagnosisChart();
@@ -637,7 +684,7 @@ try {
 			await run(target, { width: 1900, height: 1050 }, 101);
 			if (!baseline) await run(target, { width: 1900, height: 760 }, 101);
 		}
-	if (!baseline && !mobile && !diagnosisChart && !suggestions)
+	if (!baseline && !mobile && !diagnosisChart && !suggestions && !diagnosisDetails)
 		for (const count of [0, 1, 3]) await run(targets[0], { width: 1900, height: 1050 }, count);
 	assert.deepEqual(
 		errors,

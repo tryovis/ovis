@@ -5,6 +5,7 @@ import {
 } from '$lib/graphql-security';
 import type { TablePageRequest } from './table-page';
 import { authenticatedFetch } from '$lib/request-auth';
+import { beginTiming, timingEnabled } from '$lib/startup-performance';
 
 export const dataUrl = appPath('graphql');
 
@@ -56,13 +57,32 @@ function requestWithTablePaging(init: RequestInit): RequestInit {
  * Wrapper for fetch that includes required security headers for GraphQL endpoint.
  * This is required because the server-side proxy validates these headers for CSRF protection.
  */
-export function graphqlFetch(url: string, init: RequestInit): Promise<Response> {
+export async function graphqlFetch(url: string, init: RequestInit): Promise<Response> {
 	const pagedInit = requestWithTablePaging(init);
 	const headers = new Headers(pagedInit.headers);
 	headers.set(GRAPHQL_PROXY_REQUIRED_HEADER, GRAPHQL_PROXY_REQUIRED_HEADER_VALUE);
+	if (!timingEnabled()) return authenticatedFetch(url, { ...pagedInit, headers });
 
-	return authenticatedFetch(url, {
-		...pagedInit,
-		headers
-	});
+	let operation = 'unknown';
+	try {
+		const query = JSON.parse(String(init.body)).query;
+		operation =
+			query.match(/^\s*(?:query|mutation)\s+([A-Za-z_]\w*)/)?.[1] ??
+			query.match(/^\s*(?:(?:query|mutation)\s*)?\{\s*([A-Za-z_]\w*)/)?.[1] ??
+			operation;
+	} catch {
+		/* Diagnostics must not change request validation. */
+	}
+	const finish = beginTiming(`graphql.${operation}.headers`);
+	try {
+		const response = await authenticatedFetch(url, {
+			...pagedInit,
+			headers
+		});
+		finish(response.ok ? 'ok' : 'error');
+		return response;
+	} catch (error) {
+		finish('error');
+		throw error;
+	}
 }

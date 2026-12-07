@@ -54,6 +54,7 @@ services:
         # An explicitly empty value disables the filter; unset means 4.
         ONKOSTAR_PATIENTENSTAEMME: ${ONKOSTAR_PATIENTENSTAEMME-4}
         wuerzburgTBExtension: ${wuerzburgTBExtension:-false}
+        OVIS_DNPM_ENABLED: ${OVIS_DNPM_ENABLED:-false}
         STUDY_SYSTEM: ${STUDY_SYSTEM:-}
         STUDY_TUM_DIR: ${STUDY_TUM_DIR:-}
         UTMS_DB_HOST: ${UTMS_DB_HOST:-}

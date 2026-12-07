@@ -144,6 +144,23 @@ await fs.writeFile(process.env.CATALOGUE_PATH, JSON.stringify({ id: data.id }));
 	};
 }
 
+test('conditional catalogue requests omit the body and new imports invalidate the validator', async (t) => {
+	const f = await fixture(t, { 'catalogue.json': JSON.stringify([{ key: 'patient' }]) });
+	const first = await fetch(`${f.url()}/catalogue`);
+	assert.equal(first.status, 200);
+	const etag = first.headers.get('etag');
+	assert.ok(etag);
+	await first.arrayBuffer();
+	const unchanged = await fetch(`${f.url()}/catalogue`, { headers: { 'if-none-match': etag } });
+	assert.equal(unchanged.status, 304);
+	assert.equal(await unchanged.text(), '');
+	await fs.writeFile(f.catalogue, JSON.stringify([{ key: 'diagnosis' }]));
+	const changed = await fetch(`${f.url()}/catalogue`, { headers: { 'if-none-match': etag } });
+	assert.equal(changed.status, 200);
+	assert.notEqual(changed.headers.get('etag'), etag);
+	assert.deepEqual((await changed.json()).data, [{ key: 'diagnosis' }]);
+});
+
 test('removes the accepted input only after import AND catalogue success; restarts without raw data', async (t) => {
 	const f = await fixture(t);
 	await f.hold('import', 'first');

@@ -71,7 +71,7 @@ export async function getDnpmOverview(
     getTumorBoard(continueFromID: $continueFromID, limit: $limit, filter: $filter) {
      _id patID tumorID icd10 histology tumorBoardOccurrenceDate tumorBoardDaysSinceDiagnosis
      originalRecommendation
-     rationaleTherapyRecommendation nctMaster dnpmTargetFound molecularCounseling
+     dnpmTargetFound molecularCounseling
      dnpmHumanGeneticRecommendation dnpmMvFirstConsentDate dnpmMvConsentStatus
      dnpmCoverageVersion dnpmMissingFields
     }

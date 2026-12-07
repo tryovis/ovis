@@ -15,6 +15,19 @@
 
   let entries: Entry[] = [
           {
+            id: "v1.6.0",
+            version: "1.6.0",
+            date: "07.12.2026",
+            title: "Extended MTB Information and Usability Fixes",
+            changes: [
+              "Extended MTB information: new overview with DNPM recommendations, treatment history and molecular tumour-board details",
+              "Administration: tracked exports can be reviewed in a dedicated export history section",
+              "Tables: improved diagnosis and MTB panel widths, date spacing, column labels and histology code display",
+              "Bug fixes: corrected DNPM import activation and MTB code recognition, and improved filtering and table refresh behaviour"
+            ],
+            expanded: true
+          },
+          {
             id: "v1.5.0",
             version: "1.5.0",
             date: "13.10.2026",
@@ -31,7 +44,7 @@
               "Onkostar: included KIS information in the latest vital date, improved large JSON exports and connected optional Wuerzburg tumour-board detail columns to the existing configuration flag",
               "Updates and login: preserved administrator-uploaded documents across volume-reset updates, restored independent login language selection, refreshed the data-update timestamp after login and allowed more time for LDAP authentication"
             ],
-            expanded: true
+            expanded: false
           },
           {
             id: "v1.4.0",

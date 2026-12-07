@@ -26,6 +26,7 @@
 		type TablePageRequest
 	} from '../graphQl/table-page';
 	import { subscribeFilterRefresh } from '../store/reloadStore';
+	import { markTiming, timeAsync } from '$lib/startup-performance';
 
 	let filterActive = true;
 	// Abonnieren des filterActiveStore und den Wert aktualisieren
@@ -257,12 +258,13 @@
 		const countTarget = countCollection ?? collection;
 		const totalCacheKey = activeFilter;
 		const filteredCacheKey = `${activeFilter}:${JSON.stringify(request.columnFilters)}`;
-		const page = await loadTablePageInParallel({
-			loadRows: () => fetchTableRows(getTableData, request, activeFilter),
+		const timingPrefix = `table.${tableIdName}`;
+		const page = await timeAsync(`${timingPrefix}.data`, () => loadTablePageInParallel({
+			loadRows: () => timeAsync(`${timingPrefix}.rows`, () => fetchTableRows(getTableData, request, activeFilter)),
 			loadTotal: async () => {
 				const cachedTotal = totalCountCache.get(totalCacheKey);
 				if (cachedTotal != null) return cachedTotal;
-				const total = await getTableCount(countTarget, activeFilter, []);
+				const total = await timeAsync(`${timingPrefix}.count`, () => getTableCount(countTarget, activeFilter, []));
 				totalCountCache.set(totalCacheKey, total);
 				return total;
 			},
@@ -272,15 +274,15 @@
 					: async () => {
 							const cachedFiltered = filteredCountCache.get(filteredCacheKey);
 							if (cachedFiltered != null) return cachedFiltered;
-							const filtered = await getTableCount(
+							const filtered = await timeAsync(`${timingPrefix}.filtered-count`, () => getTableCount(
 								countTarget,
 								activeFilter,
 								request.columnFilters
-							);
+							));
 							filteredCountCache.set(filteredCacheKey, filtered);
 							return filtered;
 					  }
-		}).catch((error) => {
+		})).catch((error) => {
 			if (!onLoadError) throw error;
 			if (!destroyed && pageRequest === latestPageRequest) onLoadError(error);
 			return { rows: [], total: 0, filtered: 0 };
@@ -371,7 +373,7 @@
 	}
 
 	onMount(async () => {
-		await import('@samply/lens');
+		await timeAsync(`table.${tableIdName}.code`, () => import('@samply/lens'));
 		if (destroyed) return;
 		tableIdName = 'generic_' + tableIdName;
 		await tick();
@@ -399,6 +401,11 @@
 			{ fetchPage: fetchServerPage, fetchSuggestions, fixedFilter }
 		);
 		genericTable.on('draw.dt.genericTableFit', scheduleTableFit);
+		genericTable.on('draw.dt.startupTiming', () => {
+			if (loading || !loadingComplete || destroyed) return;
+			markTiming(`table.${tableIdName}.first-draw`);
+			markTiming('content.first-table-draw');
+		});
 
 		scheduleTableFit();
 		unsubscribeFilterRefresh = subscribeFilterRefresh(refreshTableData);
@@ -420,6 +427,7 @@
 		resizeObserver?.disconnect();
 		if (tableFitFrame != null) cancelAnimationFrame(tableFitFrame);
 		genericTable?.off('draw.dt.genericTableFit', scheduleTableFit);
+		genericTable?.off('draw.dt.startupTiming');
 		genericTable?.destroy();
 		genericTable = null;
 		unsubscribeFilterActive();

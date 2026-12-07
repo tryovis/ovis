@@ -8,10 +8,9 @@ not mount the DNPM views. The new histology origin fields and diagnosis-history
 I/E and OE columns are also excluded from CCP tables, including table exports.
 Its MTB table uses the existing `tumorBoard` collection and its normal filtering,
 paging, sorting and export. The columns are PID, TID, TB date, days since diagnosis,
-MTB recommendation (free text), rationale therapy recommendation,
-NCT-MASTER, target found, molecular counselling, MV first consent date, MV status and
+MTB recommendation (free text), target found, molecular counselling, MV first consent date, MV status and
 human genetic counselling recommended. Internal/external, OE, Art, Prä/Post and
-presentation mode are omitted from this view. Recommendation and rationale are adjacent.
+presentation mode are omitted from this view. NCT-MASTER and rationale therapy recommendation are omitted from this table and its chart choices.
 
 `originalRecommendation` comes from the TEXT column `dk_tumorkonferenz.empfehlung`,
 which exists in Munich and is already extracted by both standard tumour-board queries.
@@ -20,8 +19,6 @@ The ordinary tumour-board view keeps its existing `recommendation` field. Pure l
 UKW rows currently have no mapped original recommendation: do not substitute their
 composite `recommendation` or infer a link to a standard board without a verified reference.
 
-Rationale therapy recommendation was explicitly requested in Ms Hofer's email,
-without an example screenshot. It remains separate until its meaning is clarified.
 Pathology and standard therapies stay in their existing views.
 Diagnosis history in the cohort and single-patient views reuses `diagnosis.internal`
 and `diagnosis.organizationalUnit` as I/E and OE. These were already imported from
@@ -46,8 +43,8 @@ The exporter checks the two optional `dk_dnpm_consentmv.e_broadconsent_*`
 columns through `information_schema.COLUMNS`: it preserves them where available
 and emits null where absent in the newer schema. The remaining DNPM fields are required.
 
-The upper panel defaults to **Recommendations**, with **Treatment history** as
-the second tab. One row represents one DNPM recommendation and linked tumour.
+The upper row allocates 50% to **Recommendations**, 25% to **Treatment history**
+and 25% to the category chart. One row represents one DNPM recommendation and linked tumour.
 Studies and recommended substances come exclusively from
 `dk_dnpm_uf_einzelempfehlung`; neither UTMS/study nor therapy documents are used
 to fill them. `studien_alle` preserves the complete documented study list;
@@ -59,11 +56,10 @@ Coverage fields come from `dk_dnpm_followup`, resolving versioned catalogue
 labels with raw-code fallback. Follow-ups are attached only through
 `linktherapieempfehlung` and an exact patient/tumour match. The summary shows the
 latest dated follow-up with a recorded coverage status. A later empty status
-does not erase a documented decision; undated records appear only in history.
-Conflicting statuses on the same date are all shown and flagged in the history.
-The **History** button opens every linked follow-up, including application,
-decision dates, rejection reason and implementation. No recommendation rows
-are multiplied or collapsed by these follow-ups.
+does not erase a documented decision. The table shows the coverage summary and
+its date without a History column or dialog. Full follow-ups, including undated
+records and conflict flags, remain available through the DNPM API. No recommendation
+rows are multiplied or collapsed by these follow-ups.
 
 After upgrading, regenerate the Onkostar export and rebuild the `dnpm` collection
 to populate the new fields and `dnpmRecommendationVersion: 1`. Existing nonempty
@@ -126,16 +122,12 @@ a first consent date. Conflicting statuses on the latest date are explicitly unc
 The complete history remains available in the raw DNPM collection. Rebuild existing
 TB documents to populate coverage version 2; older MV summaries are marked missing.
 
-The NCT-MASTER and Rationale Therapieempfehlung headings are red:
-`dk_ukw_tb_mol.empfnctmaster` and `dk_ukw_tb_mol.rationaletherempfehlung` are already
-mapped by the Würzburg importer, as is `dk_ukw_tb_mol.mol_aufklaer`; that table/these fields are absent from the Munich schema.
-Molekulare Aufklärung has a normal heading because its Würzburg SQL connection
-already exists; the demo shows Ja/Nein instead of explanatory placeholder text.
-The header tooltips ask for confirmation of actual documentation in Würzburg;
-it is not a patient-level missing-value indication and contains no TODO prefix.
-Data cells have no missing-mapping colours or boxes; empty values show a neutral
-dash. Table headings use abbreviations (Rat. Empf., MV Datum, MV Status,
-Empf. humang.) with full labels in their tooltips. Chart choices retain full labels.
+NCT-MASTER and rationale therapy recommendation are no longer displayed on the
+extended MTB page. Their Würzburg import mappings and backend fields remain
+available for the ordinary tumour-board view. Molecular counselling still uses
+`dk_ukw_tb_mol.mol_aufklaer`; confirm its meaning with the source site.
+Empty values show a neutral dash. Abbreviated table headings have full tooltips;
+chart choices retain full labels.
 The extended table no longer displays diagnosis OE, internal/external or molecular report dates.
 Report dates remain in the molecular diagnostics view. The following derived API field
 is retained for compatibility but is no longer queried by the extended table:
@@ -182,8 +174,8 @@ npm run build
 ```
 
 `Frontend/e2e/dnpmRecommendations.mjs` checks the built frontend with synthetic
-DNPM responses: separate recommendations, complete studies and follow-up history,
-literal text escaping, filtering, tab switching, retry and layout at 1920/1280px.
+DNPM responses: separate recommendations, study and coverage summaries,
+filtering, retry and layout without horizontal panel scrolling at 1920/1600/1280px.
 Run with `OVIS_TEST_URL` pointing at a loopback preview server and the installed
 `OVIS_PLAYWRIGHT_MODULE`/`OVIS_CHROMIUM` paths. Also run with
 `OVIS_TEST_DNPM_DISABLED=true` against a preview started without

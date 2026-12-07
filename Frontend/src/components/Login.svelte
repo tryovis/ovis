@@ -15,6 +15,7 @@
 		resolveUserAppearance
 	} from '../store/platformConfigStore';
 	import { locale } from '../store/languageStore';
+	import { beginTiming, startTimingRun, timeAsync } from '$lib/startup-performance';
 
 	interface KeycloakTokens {
 		access_token: string;
@@ -106,21 +107,25 @@
 	}
 
 	async function handleLoginClick() {
+		startTimingRun('login');
+		const finish = beginTiming('login.authentication-and-profile');
 		try {
-			const authResult = (await login(username, password)) as {
+			const authResult = (await timeAsync('login.keycloak', () => login(username, password))) as {
 				access_token: string;
 				refresh_token: string;
 				expires_in: number;
 			};
-			const users = await getUser(null, 100, authResult.access_token);
+			const users = await timeAsync('login.user-profile', () => getUser(null, 100, authResult.access_token));
 			const matchingUser = users.find((u: any) => u._id === username);
 
 			if (!matchingUser) {
+				finish('error');
 				alert('Benutzerkennung in OVIS noch nicht vorhanden.');
 				return;
 			}
 
 			if (matchingUser.status !== 'active') {
+				finish('error');
 				alert(
 					'Benutzer wurde in OVIS angelegt, aber die Benutzung wurde noch nicht freigegeben. Bitte kontaktieren Sie Ihren lokalen OVIS-Administrator.'
 				);
@@ -151,8 +156,10 @@
 			userStore.set(userToStore);
 			locale.set(userAppearance.currentLanguage);
 			localStorage.setItem('loggedInUser', JSON.stringify(userToStore));
+			finish();
 			authStore.set(true);
 		} catch (error) {
+			finish('error');
 			console.error('Login error:', error);
 			if (error instanceof Error) {
 				if (error.name === 'AuthenticationError') {

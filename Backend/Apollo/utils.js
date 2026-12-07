@@ -30,7 +30,7 @@ const aggregationArry = async (
 	{ limit, continueFromID: skip, filter, project, offset, sortField, sortDirection, columnFilters },
 	colname,
 	db,
-	{ rowStages = [], stableSortFields = {}, columnFilterCollection = colname } = {}
+	{ rowStages = [], pageStages = [], stableSortFields = {}, columnFilterCollection = colname } = {}
 ) => {
 	const aggArry = await filteredTableStages({ filter, project, columnFilters }, colname, db, {
 		rowStages,
@@ -40,6 +40,7 @@ const aggregationArry = async (
 	if (skip) aggArry.push(Skip(skip));
 	if (offset) aggArry.push(Offset(offset));
 	if (limit) aggArry.push(Limit(limit));
+	aggArry.push(...pageStages);
 	//console.log(JSON.stringify(aggArry),"aggArry")
 	return aggArry;
 };

@@ -251,7 +251,13 @@ async function checkTherapyHistory(sourceRows) {
 	await table.locator('thead tr').first().locator('th').nth(2).click();
 	await stableState(selector);
 	assert.deepEqual(
-		await table.locator('tbody tr').evaluateAll(rows => rows.map(row => (row.cells[2].querySelector('.tooltiptext') ?? row.cells[2]).textContent.trim())),
+		await table
+			.locator('tbody tr')
+			.evaluateAll((rows) =>
+				rows.map((row) =>
+					(row.cells[2].querySelector('.tooltiptext') ?? row.cells[2]).textContent.trim()
+				)
+			),
 		['1', '2', '3']
 	);
 	await toggleTable(selector);
@@ -400,23 +406,18 @@ try {
 	assert.equal(rows.length, 30, 'All 30 MTB records are reachable through normal pagination');
 	assert.equal(new Set(rows.map((row) => [row[0], row[1], row[4]].join('|'))).size, 30);
 	assert.ok(
-		rows.some((row) => row[1] === '3463' && row[11] === '15.06.2024' && row[12] === 'zugestimmt')
+		rows.some((row) => row[1] === '3463' && row[9] === '15.06.2024' && row[10] === 'zugestimmt')
 	);
 	assert.ok(
-		rows.some((row) => row[1] === '3463' && row[11] === '15.06.2024' && row[12] === 'widerrufen')
+		rows.some((row) => row[1] === '3463' && row[9] === '15.06.2024' && row[10] === 'widerrufen')
 	);
-	assert.equal(await table.locator('thead tr').first().locator('th').count(), 14);
-	const redHeader = table.locator('thead tr').first().locator('th.dnpm-schema-missing');
-	assert.deepEqual(await redHeader.allInnerTexts(), ['Rat.Empf.', 'NCT-M.']);
-	for (const header of await redHeader.all()) {
-		assert.match(await header.getAttribute('title'), /Münchner Schema nicht vorhanden/);
-		assert.equal(await header.evaluate((el) => getComputedStyle(el).color), 'rgb(180, 35, 24)');
-	}
+	assert.equal(await table.locator('thead tr').first().locator('th').count(), 12);
+	assert.doesNotMatch(await table.locator('thead').innerText(), /NCT-M|Rat\.Empf/);
 	assert.ok(!(await table.locator('thead tr').first().innerText()).includes('Mol.Bef.-Dat.'));
 	assert.ok(!(await table.locator('thead tr').first().innerText()).match(/Int\/Ext|Zuw\./));
 	assert.deepEqual(
 		(await table.locator('thead tr').first().locator('th').allInnerTexts()).slice(6, 8),
-		['Empf.', 'Rat.Empf.']
+		['Empf.', 'Target']
 	);
 	assert.ok(
 		result.data.getTumorBoard

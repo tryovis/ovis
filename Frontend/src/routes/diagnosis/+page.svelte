@@ -35,7 +35,7 @@
 </script>
 
 
-<div class:grid-container-diagnosis-page="{!isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable }" class:grid-container-diagnosis-page-ccp="{isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable}">
+<div class:diagnosis-standard={!isCCP} class:grid-container-diagnosis-page="{!isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable }" class:grid-container-diagnosis-page-ccp="{isCCP && !maximizeDiagnosisBarChart && !maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable}">
 
 
 	<div class="diagnosis-bar-control-panel box_style box_level2" style="display: {!maximizeDiagnosisBodymap && !maximizeDiagnosisDiagnosticTable && !maximizeDiagnosisHistologyTable  ? 'block' : 'none'}">
@@ -62,7 +62,7 @@
 		display: grid;
 		position: relative;
 		height: 100%;
-		grid-template-columns: 41% 19% 39%;
+		grid-template-columns: 36% 24% 39%;
 		grid-template-rows: minmax(0, 55fr) minmax(0, 45fr);
 		grid-template-areas:
 			'diagnosis-bar-control-panel diagnosis-bar-control-panel bodymap'
@@ -94,6 +94,45 @@
 
 	.histology-table {
 		grid-area: histology-table;
+	}
+	.histology-table :global(th.histology-date),
+	.histology-table :global(td.histology-date) {
+		min-width: 10ch;
+		white-space: nowrap;
+		padding-left: 4px;
+		padding-right: 8px;
+	}
+	.diagnosis-standard :global(.histology-table table.dataTable),
+	.diagnosis-standard :global(.diagnostic-table table.dataTable) {
+		width: 100% !important;
+		table-layout: fixed;
+	}
+	.diagnosis-standard .histology-table,
+	.diagnosis-standard .diagnostic-table {
+		container-type: inline-size;
+	}
+	.diagnosis-standard :global(.histology-table table.dataTable) {
+		font-size: clamp(10px, 2.3cqw, 13px);
+	}
+	.diagnosis-standard :global(.diagnostic-table table.dataTable) {
+		font-size: clamp(10px, 3.3cqw, 13px);
+	}
+	.diagnosis-standard :global(.dataTables_paginate) {
+		white-space: normal;
+	}
+	.diagnosis-standard :global(.histology-table table.dataTable th),
+	.diagnosis-standard :global(.diagnostic-table table.dataTable th) {
+		padding: 6px 12px 6px 4px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.diagnosis-standard :global(.histology-table table.dataTable td:not(.histology-date)),
+	.diagnosis-standard :global(.diagnostic-table table.dataTable td) {
+		padding: 6px 4px;
+	}
+	.diagnosis-standard :global(table.dataTable th.sorting::before),
+	.diagnosis-standard :global(table.dataTable th.sorting::after) {
+		right: 2px;
 	}
 	.diagnostic-table {
 		grid-area: diagnostic-table;

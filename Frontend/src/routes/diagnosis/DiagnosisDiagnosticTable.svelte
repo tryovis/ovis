@@ -12,6 +12,10 @@
 		{ data: 'investigationMethod', header: $t('method'), tooltip: $t('diagnosticProcedure') },
 		{ data: 'diagnosticOccurrenceDate', header: $t('date'), tooltip: $t('diagnosticDate'), date: true }
 	];
+	const columnWidths = [18, 18, 34, 30];
+	$: tableColumns = columns.map((column, index) => ({
+		...column, width: `${columnWidths[index]}%`, headerTooltip: column.tooltip
+	}));
 
 	let maximizeDiagnosisDiagnosticTable: boolean;
 	maxStore.subscribe((value: any) => {
@@ -28,7 +32,7 @@
 </script>
 
 <GenericTable
-	columns={columns}
+	columns={tableColumns}
 	collection="diagnostic"
 	getTableData={getDiagnosisDiagnosticTable}
 	sortingIndex={sortingIndex}

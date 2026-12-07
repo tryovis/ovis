@@ -52,8 +52,8 @@ function harness() {
 		cell,
 		settings,
 		writes,
-		queue(value, column = 0) {
-			context.truncateCellData(cell, value, column, { settings: () => [settings] });
+		queue(value, column = 0, displayValue) {
+			context.truncateCellData(cell, value, column, { settings: () => [settings] }, displayValue);
 		},
 		flush() {
 			for (const callback of frames.splice(0)) callback();
@@ -108,4 +108,12 @@ test('live empty cells display a dash, but 0 stays 0', () => {
 		table.flush();
 		assert.deepEqual(table.writes, [{ text }]);
 	}
+});
+
+test('display-only formatting keeps the full escaped tooltip and avoids truncating the code', () => {
+	const table = harness();
+	table.queue('8140/3 – Adenokarzinom <script>', 0, value => value.split(' – ')[0]);
+	table.flush();
+	assert.match(table.writes[0].html, /tooltiptext">8140\/3 – Adenokarzinom &lt;script&gt;<\/span>8140\/3<\/span>/);
+	assert.doesNotMatch(table.writes[0].html, /<script>|…/);
 });

@@ -42,12 +42,10 @@ test('all MTB diagram choices are valid in both chart APIs and retain the MTB fi
 	assert.match(query, /\"mtb\"/);
 	const options = mtbChartOptions((key) => key, 'de');
 	const fields = overviewColumns((key) => key, 'de').map((column) => column.data);
-	assert.equal(fields.length, 14);
+	assert.equal(fields.length, 12);
 	assert.deepEqual(fields.slice(0, 4), ['patID', 'tumorID', 'icd10', 'histology']);
 	assert.deepEqual(fields.slice(6), [
 		'originalRecommendation',
-		'rationaleTherapyRecommendation',
-		'nctMaster',
 		'dnpmTargetFound',
 		'molecularCounseling',
 		'dnpmMvFirstConsentDate',
@@ -56,12 +54,10 @@ test('all MTB diagram choices are valid in both chart APIs and retain the MTB fi
 	]);
 	assert.ok(!fields.includes('dnpmMolecularReportDates'));
 	assert.ok(!options.some((option) => option.value === 'dnpmMolecularReportDates'));
-	const flagged = overviewColumns((key) => key, 'de').filter((column) => column.headerClass);
-	assert.deepEqual(
-		flagged.map((column) => column.data),
-		['rationaleTherapyRecommendation', 'nctMaster']
-	);
-	assert.match(flagged[0].headerTooltip, /Münchner Schema nicht vorhanden/);
+	for (const removed of ['rationaleTherapyRecommendation', 'nctMaster']) {
+		assert.ok(!fields.includes(removed));
+		assert.ok(!options.some((option) => option.value === removed));
+	}
 	assert.ok(
 		!fields.includes('type') && !fields.includes('praepost') && !fields.includes('presentationMode')
 	);

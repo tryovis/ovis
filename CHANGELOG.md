@@ -10,6 +10,13 @@ This GitHub repository is the public open-source distribution of OVIS. Developme
   installations can opt in to encrypted source logins, including UTMS/LMU, and
   unlock them once per boot with `sh init.sh`. The script also protects `.env` and can transfer existing logins into age or restore them after passphrase entry. The import starts automatically. See the [operator guide](Setup/Import/README.md).
 
+## 1.6.0 - 2026-12-07
+
+- **Extended MTB information:** new overview with DNPM recommendations, treatment history and molecular tumour-board details.
+- **Administration:** tracked exports can be reviewed in a dedicated export history section.
+- **Tables:** improved diagnosis and MTB panel widths, date spacing, column labels and histology code display.
+- **Bug fixes:** corrected DNPM import activation and recognition of lowercase MTB codes; improved filtering and table refresh behaviour.
+
 ## 1.5.0 - 2026-10-13
 
 ### Export

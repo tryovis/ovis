@@ -43,6 +43,37 @@ const tumorDiagnosisStages = (context) => [
 	{ $unset: 'boardDiagnosis' }
 ];
 
+const diagnosisFields = new Set(['icd10', 'histology']);
+
+// Inspect field names (not aliases), including fragments. Keeping skipped fields
+// is conservative: it may do extra work but cannot omit requested diagnosis data.
+const requestsTumorDiagnosis = (info) => {
+	if (!info?.fieldNodes) return true;
+	const visited = new Set();
+	const includesDiagnosis = (selectionSet) =>
+		(selectionSet?.selections ?? []).some((selection) => {
+			if (selection.kind === 'Field') return diagnosisFields.has(selection.name.value);
+			if (selection.kind === 'InlineFragment') return includesDiagnosis(selection.selectionSet);
+			if (selection.kind === 'FragmentSpread' && !visited.has(selection.name.value)) {
+				visited.add(selection.name.value);
+				return includesDiagnosis(info.fragments?.[selection.name.value]?.selectionSet);
+			}
+			return false;
+		});
+	return info.fieldNodes.some((node) => includesDiagnosis(node.selectionSet));
+};
+
+const tumorDiagnosisOptions = (input, context, info) => {
+	// Filtering/sorting derived values must still happen across all matching rows.
+	if (diagnosisFields.has(input.sortField) ||
+		input.columnFilters?.some(({ field }) => diagnosisFields.has(field))) {
+		return { rowStages: tumorDiagnosisStages(context) };
+	}
+	// Ordinary boards do not request these fields. Extended boards only need the
+	// diagnosis for their visible page, after sorting and pagination.
+	return requestsTumorDiagnosis(info) ? { pageStages: tumorDiagnosisStages(context) } : {};
+};
+
 const genericGetAll = async (db, colname, args, options) => {
 	return db
 		.collection(colname)
@@ -134,8 +165,8 @@ module.exports = {
 		getConsultation: (_parent, input, context) =>
 			genericGetAll(context.db, context.collections.consultation, input),
 
-		getTumorBoard: (_parent, input, context) =>
-			genericGetAll(context.db, context.collections.tumorBoard, input, { rowStages: tumorDiagnosisStages(context) }),
+		getTumorBoard: (_parent, input, context, info) =>
+			genericGetAll(context.db, context.collections.tumorBoard, input, tumorDiagnosisOptions(input, context, info)),
 		getDnpm: (_parent, input, context) =>
 			genericGetAll(context.db, context.collections.dnpm, input),
 

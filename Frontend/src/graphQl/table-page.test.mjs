@@ -17,6 +17,7 @@ await build({
 		contents: `
 			export { fetchTableRows } from './src/graphQl/table-page.ts';
 			export { graphqlFetch } from './src/graphQl/gql-url.ts';
+			export { installPerformanceDiagnostics, timeAsync } from './src/lib/startup-performance.ts';
 		`,
 		resolveDir: frontendRoot,
 		sourcefile: 'table-page-test-entry.ts'
@@ -46,7 +47,7 @@ await build({
 	]
 });
 
-const { fetchTableRows, graphqlFetch } = await import(pathToFileURL(outfile).href);
+const { fetchTableRows, graphqlFetch, installPerformanceDiagnostics, timeAsync } = await import(pathToFileURL(outfile).href);
 await unlink(outfile);
 
 const patientQuery = `
@@ -121,5 +122,37 @@ test('table paging does not rewrite a concurrent patient-index request', async (
 		assert.doesNotMatch(requests[1].query, /\$offset/);
 	} finally {
 		globalThis.fetch = originalFetch;
+	}
+});
+
+test('enabled diagnostics preserve responses and errors without logging payloads', async () => {
+	const original = { fetch: globalThis.fetch, window: globalThis.window, localStorage: globalThis.localStorage, info: console.info };
+	const logs = [];
+	globalThis.window = {};
+	globalThis.localStorage = { setItem() {} };
+	console.info = (...args) => logs.push(args);
+	try {
+		installPerformanceDiagnostics('test');
+		window.ovisPerformance.enable();
+		const response = new Response('PRIVATE_RESPONSE', { status: 503 });
+		globalThis.fetch = async () => response;
+		assert.equal(await graphqlFetch('/graphql', {
+			method: 'POST',
+			body: JSON.stringify({ query: 'query { getCategoryChart(filter: "query PRIVATE_FILTER") { count } }', variables: { private: 'PRIVATE_VARIABLE' } })
+		}), response);
+		const failure = new Error('PRIVATE_ERROR');
+		await assert.rejects(timeAsync('test.failure', async () => { throw failure; }), (error) => error === failure);
+		const report = JSON.parse(window.ovisPerformance.json());
+		assert.deepEqual(report.entries.map(({ phase, status }) => ({ phase, status })), [
+			{ phase: 'graphql.getCategoryChart.headers', status: 'error' },
+			{ phase: 'test.failure', status: 'error' }
+		]);
+		assert.doesNotMatch(JSON.stringify({ report, logs }), /PRIVATE_/);
+	} finally {
+		window.ovisPerformance.disable();
+		globalThis.fetch = original.fetch;
+		if (original.window === undefined) delete globalThis.window; else globalThis.window = original.window;
+		if (original.localStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = original.localStorage;
+		console.info = original.info;
 	}
 });
